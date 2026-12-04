@@ -1,0 +1,15 @@
+# secrets
+.env
+
+# foundry
+contracts/out/
+contracts/cache/
+contracts/lib/
+contracts/broadcast/*/31337/
+
+# node
+node_modules/
+frontend/dist/
+
+# anvil
+anvil-state.json
