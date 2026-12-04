@@ -54,6 +54,7 @@ O campanie trece prin trei stări, calculate la fiecare apel din timp, suma str�
 | teste | [`test/`](contracts/test): 45 de teste (unitare, fuzz, reentrancy), acoperire 100% |
 | OOP și patterns | interfețele [`ICampaignFactory`](contracts/src/interfaces/ICampaignFactory.sol#L6) / [`ISupporterNFT`](contracts/src/interfaces/ISupporterNFT.sol#L6); moștenire din `ERC721` / `ReentrancyGuard`; **Factory** ([`CampaignFactory`](contracts/src/CampaignFactory.sol#L11)), **Withdrawal** ([`refund`](contracts/src/Campaign.sol#L116): fiecare donator își cere singur banii), **Library** ([`CrowdfundMath`](contracts/src/libraries/CrowdfundMath.sol#L6)), **Checks-Effects-Interactions** |
 | standard ERC | ERC-721: [`SupporterNFT`](contracts/src/SupporterNFT.sol#L11) |
+| IPFS | imaginile campaniilor demo sunt urcate pe IPFS (prin Pinata); contractul păstrează doar [`ipfs://<CID>`](contracts/script/Seed.s.sol#L15-L19), iar aplicația îl transformă în URL de gateway ([`resolveImage`](frontend/src/lib/format.js#L57)). CID-ul e hash-ul conținutului, deci imaginea nu poate fi schimbată pe ascuns. Formularul de creare acceptă și el `ipfs://<CID>` |
 
 ### Partea 2: aplicația web
 
@@ -124,7 +125,7 @@ forge script script/Deploy.s.sol --rpc-url anvil --broadcast --private-key $ANVI
 forge script script/Seed.s.sol   --rpc-url anvil --broadcast --private-key $ANVIL_KEY
 ```
 
-`Seed.s.sol` creează trei campanii demo (creator: contul anvil 0; donatori: conturile 1 și 2):
+`Seed.s.sol` creează trei campanii demo, cu imaginile pe IPFS (creator: contul anvil 0; donatori: conturile 1 și 2):
 
 | Campanie | Țintă | Durată | Donații | Pentru demo |
 |---|---|---|---|---|
@@ -150,4 +151,4 @@ npm run dev       # http://localhost:5173
 **MetaMask:**
 - Adaugă rețeaua: RPC `http://127.0.0.1:8545`, chain ID `31337`, simbol `ETH`.
 - Importă conturile anvil 0, 1 și 2.
-- După o repornire anvil fără `--state`, golește datele de activitate ale conturilor (Settings → Advanced), altfel tranzacțiile rămân blocate din cauza nonce-ului vechi.
+- După o repornire anvil fără `--state`, pentru fiecare cont, cu rețeaua Anvil selectată: Settings → Developer tools → *Delete activity and nonce data* (în versiunile mai vechi: Settings → Advanced → *Clear activity tab data*). Altfel MetaMask trimite un nonce vechi, iar tranzacția rămâne la nesfârșit „în așteptare”.
