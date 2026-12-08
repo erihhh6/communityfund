@@ -5,17 +5,24 @@ import { useCampaigns } from '../hooks/useCampaigns'
 import { STATE } from '../lib/contracts'
 
 const TABS = [
-  { state: STATE.Active, label: 'Active', empty: 'Nicio campanie activă acum.' },
-  { state: STATE.Successful, label: 'Reușite', empty: 'Nicio campanie nu și-a atins încă ținta.' },
-  { state: STATE.Failed, label: 'Eșuate', empty: 'Nicio campanie eșuată.' },
+  { id: 'funding', states: [STATE.Funding], label: 'În finanțare', empty: 'Nicio campanie în finanțare acum.' },
+  { id: 'progress', states: [STATE.InProgress], label: 'În derulare', empty: 'Nicio campanie în derulare.' },
+  { id: 'completed', states: [STATE.Completed], label: 'Finalizate', empty: 'Nicio campanie finalizată încă.' },
+  {
+    id: 'closed',
+    states: [STATE.Failed, STATE.Cancelled],
+    label: 'Eșuate și anulate',
+    empty: 'Nicio campanie eșuată sau anulată.',
+  },
 ]
 
 export default function Home() {
   const { campaigns, loading, error, reload } = useCampaigns()
-  const [tab, setTab] = useState(STATE.Active)
+  const [tab, setTab] = useState(TABS[0].id)
 
-  const current = TABS.find((t) => t.state === tab)
-  const visible = campaigns.filter((c) => c.state === tab)
+  const inTab = (t) => campaigns.filter((c) => t.states.includes(c.state))
+  const current = TABS.find((t) => t.id === tab)
+  const visible = inTab(current)
 
   return (
     <>
@@ -23,7 +30,8 @@ export default function Home() {
         <div>
           <h1>Campanii</h1>
           <p className="muted">
-            Susține proiecte cu ETH. La prima donație primești un NFT Supporter. Dacă ținta nu e atinsă la termen,
+            Susține proiecte comunitare cu ETH. Banii rămân în contract și se eliberează pe etape, după votul
+            donatorilor. La prima donație primești un NFT Supporter. Dacă ținta nu e atinsă sau proiectul e oprit,
             îți recuperezi banii.
           </p>
         </div>
@@ -36,15 +44,15 @@ export default function Home() {
         <div className="tabs" role="tablist">
           {TABS.map((t) => (
             <button
-              key={t.state}
+              key={t.id}
               type="button"
               role="tab"
-              aria-selected={tab === t.state}
-              className={`tabs__tab${tab === t.state ? ' tabs__tab--active' : ''}`}
-              onClick={() => setTab(t.state)}
+              aria-selected={tab === t.id}
+              className={`tabs__tab${tab === t.id ? ' tabs__tab--active' : ''}`}
+              onClick={() => setTab(t.id)}
             >
               {t.label}
-              <span className="tabs__count">{campaigns.filter((c) => c.state === t.state).length}</span>
+              <span className="tabs__count">{inTab(t).length}</span>
             </button>
           ))}
         </div>

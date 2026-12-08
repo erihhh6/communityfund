@@ -2,17 +2,33 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Address from '../components/Address'
 import CampaignImage from '../components/CampaignImage'
-import Countdown from '../components/Countdown'
+import MilestoneTimeline from '../components/MilestoneTimeline'
 import ProgressBar from '../components/ProgressBar'
 import StateBadge from '../components/StateBadge'
 import TxAction from '../components/TxAction'
+import VoteTally from '../components/VoteTally'
 import { useCampaign } from '../hooks/useCampaign'
+import { useCountdown } from '../hooks/useCountdown'
 import { useTransaction } from '../hooks/useTransaction'
 import { useWallet } from '../hooks/useWallet'
-import { STATE, progressPercent, sameAddress } from '../lib/contracts'
-import { formatDate, formatEth, parseEth } from '../lib/format'
+import {
+  STATE,
+  campaignPhase,
+  currentMilestone,
+  milestoneStatus,
+  progressPercent,
+  sameAddress,
+  trancheAmount,
+} from '../lib/contracts'
+import { formatBps, formatDate, formatEth, formatTimeLeft, parseEth, resolveLink } from '../lib/format'
 
-const HISTORY_LABELS = { Contributed: 'Donație', Withdrawn: 'Retragere', Refunded: 'Refund' }
+const HISTORY_LABELS = {
+  Contributed: 'Donație',
+  MilestoneReleased: 'Tranșă plătită',
+  MilestoneVoteRequested: 'Vot cerut',
+  Voted: 'Vot',
+  Refunded: 'Refund',
+}
 const QUICK_AMOUNTS = ['0.01', '0.1', '0.5', '1']
 
 function DonatePanel({ campaign, contract, onDone }) {
@@ -50,6 +66,108 @@ function DonatePanel({ campaign, contract, onDone }) {
   )
 }
 
+function ProofLink({ uri }) {
+  const href = resolveLink(uri)
+  if (!href) return <span className="muted">{uri}</span>
+  return (
+    <a href={href} target="_blank" rel="noreferrer">
+      Vezi dovada ↗
+    </a>
+  )
+}
+
+// What the creator has to do next, while the campaign is in progress and no vote is open.
+function pendingAction(campaign) {
+  const n = campaign.claimedCount + 1
+  if (campaign.claimedCount === 0) return 'retragă avansul'
+  if (currentMilestone(campaign).voteEnd === 0) return `ceară votul pentru etapa ${n}`
+  return `retragă tranșa etapei ${n}`
+}
+
+function closedText(campaign) {
+  if (campaign.state === STATE.Completed) return 'Toate etapele au fost plătite. Campania s-a încheiat cu succes.'
+  if (campaign.state === STATE.Failed) {
+    return 'Termenul a expirat fără ca ținta să fie atinsă. Fiecare donator își poate recupera toată contribuția.'
+  }
+  const current = currentMilestone(campaign)
+  const reason =
+    current.voteEnd > 0 && current.noWeight > current.yesWeight
+      ? `donatorii au respins etapa ${campaign.claimedCount + 1} la vot`
+      : 'creatorul nu a acționat la timp'
+  return `Campania a fost anulată: ${reason}. Fiecare donator își poate recupera partea din fondurile rămase.`
+}
+
+/** The next time limit (funding, vote, creator's action), counted down on the chain's clock. */
+function DeadlineNotice({ campaign, onExpire }) {
+  const remaining = useCountdown(campaign, campaign.nextDeadline, onExpire) ?? 0
+  const phase = campaignPhase(campaign)
+  const when = formatDate(campaign.nextDeadline)
+
+  if (phase === 'funding') {
+    return (
+      <p className="deadline">
+        Timp rămas: <strong>{formatTimeLeft(remaining)}</strong> <span className="muted">· până la {when}</span>
+      </p>
+    )
+  }
+  if (phase === 'voting') {
+    return (
+      <p className="deadline">
+        Votul pentru etapa {campaign.claimedCount + 1} se încheie în <strong>{formatTimeLeft(remaining)}</strong>{' '}
+        <span className="muted">· {when}</span>
+      </p>
+    )
+  }
+  if (phase === 'action') {
+    return (
+      <p className="deadline deadline--warning">
+        Creatorul trebuie să {pendingAction(campaign)} până la <strong>{when}</strong> (mai sunt{' '}
+        {formatTimeLeft(remaining)}). Altfel campania se anulează, iar donatorii își recuperează restul fondurilor.
+      </p>
+    )
+  }
+  return <p className="deadline deadline--closed">{closedText(campaign)}</p>
+}
+
+function HistoryDetails({ entry, account }) {
+  const n = entry.milestone + 1
+  const who = entry.account && (
+    <>
+      <Address value={entry.account} />
+      {sameAddress(entry.account, account) && <span className="tag">tu</span>}
+    </>
+  )
+  switch (entry.type) {
+    case 'MilestoneReleased':
+      return <span>Etapa {n} → creator</span>
+    case 'MilestoneVoteRequested':
+      return (
+        <span>
+          Etapa {n} · <ProofLink uri={entry.proofURI} />
+        </span>
+      )
+    case 'Voted':
+      return (
+        <span>
+          {who} · {entry.approve ? 'Da' : 'Nu'} la etapa {n}
+        </span>
+      )
+    default:
+      return <span>{who}</span>
+  }
+}
+
+function HistoryAmount({ entry }) {
+  if (entry.amount == null) return <span />
+  if (entry.type === 'Voted') return <span className="history__amount muted">{formatEth(entry.amount)} ETH</span>
+  return (
+    <strong className="history__amount">
+      {entry.type === 'Contributed' ? '+' : '−'}
+      {formatEth(entry.amount)} ETH
+    </strong>
+  )
+}
+
 function History({ entries, account }) {
   return (
     <section className="history">
@@ -60,20 +178,14 @@ function History({ entries, account }) {
         </span>
       </h2>
       {entries.length === 0 ? (
-        <p className="muted">Nicio donație încă.</p>
+        <p className="muted">Nicio activitate încă.</p>
       ) : (
         <ul className="history__list">
           {entries.map((entry) => (
             <li key={entry.id} className={`history__item history__item--${entry.type}`}>
               <span className="history__type">{HISTORY_LABELS[entry.type]}</span>
-              <span>
-                <Address value={entry.account} />
-                {sameAddress(entry.account, account) && <span className="tag">tu</span>}
-              </span>
-              <strong className="history__amount">
-                {entry.type === 'Contributed' ? '+' : '−'}
-                {formatEth(entry.amount)} ETH
-              </strong>
+              <HistoryDetails entry={entry} account={account} />
+              <HistoryAmount entry={entry} />
               <span className="muted history__time">
                 {entry.timestamp ? formatDate(entry.timestamp) : `bloc #${entry.blockNumber}`}
               </span>
@@ -88,15 +200,49 @@ function History({ entries, account }) {
 export default function CampaignDetails() {
   const { address } = useParams()
   const { account, wrongNetwork } = useWallet()
-  const { campaign, contract, history, myContribution, myNftId, loading, error, refresh } = useCampaign(address)
+  const { campaign, contract, history, myContribution, myRefundable, myVote, myNftId, loading, error, refresh } =
+    useCampaign(address)
+  const [proofURI, setProofURI] = useState('')
+
+  const state = campaign?.state
+  const phase = campaign ? campaignPhase(campaign) : null
+  const current = campaign ? currentMilestone(campaign) : undefined
+  // Milestones are numbered from 1 in the interface; the current one's index is `claimedCount`.
+  const n = campaign ? campaign.claimedCount + 1 : 0
 
   const isCreator = Boolean(campaign) && sameAddress(account, campaign.creator)
   const goalReached = Boolean(campaign) && campaign.raised >= campaign.goal
-  const canWithdraw = isCreator && goalReached && !campaign.withdrawn
-  const canRefund = campaign?.state === STATE.Failed && myContribution > 0n
+  const canClaimAdvance =
+    isCreator && campaign.claimedCount === 0 && goalReached && (state === STATE.Funding || state === STATE.InProgress)
+  const canRequestVote = isCreator && state === STATE.InProgress && campaign.claimedCount >= 1 && current.voteEnd === 0
+  const canClaimTranche =
+    isCreator &&
+    state === STATE.InProgress &&
+    campaign.claimedCount >= 1 &&
+    milestoneStatus(campaign, campaign.claimedCount) === 'approved'
+  const isBacker = myContribution > 0n
+  const canVote = phase === 'voting' && isBacker && !myVote
+  const canRefund = (state === STATE.Failed || state === STATE.Cancelled) && myRefundable > 0n
+  const proof = proofURI.trim()
 
   // At page level, so the status stays visible even after the button no longer applies.
-  const withdrawTx = useTransaction(canWithdraw ? { contract, method: 'withdraw' } : null, { onConfirmed: refresh })
+  const claimAdvanceTx = useTransaction(canClaimAdvance ? { contract, method: 'claimMilestone' } : null, {
+    onConfirmed: refresh,
+  })
+  const requestVoteTx = useTransaction(
+    canRequestVote && proof ? { contract, method: 'requestMilestoneVote', args: [proof] } : null,
+    {
+      onConfirmed: () => {
+        setProofURI('')
+        return refresh()
+      },
+    },
+  )
+  const claimTrancheTx = useTransaction(canClaimTranche ? { contract, method: 'claimMilestone' } : null, {
+    onConfirmed: refresh,
+  })
+  const voteYesTx = useTransaction(canVote ? { contract, method: 'vote', args: [true] } : null, { onConfirmed: refresh })
+  const voteNoTx = useTransaction(canVote ? { contract, method: 'vote', args: [false] } : null, { onConfirmed: refresh })
   const refundTx = useTransaction(canRefund ? { contract, method: 'refund' } : null, { onConfirmed: refresh })
 
   if (loading) return <p className="muted">Se încarcă campania…</p>
@@ -110,7 +256,8 @@ export default function CampaignDetails() {
   if (!campaign) return null
 
   const percent = progressPercent(campaign)
-  const isActive = campaign.state === STATE.Active
+  const isFunding = state === STATE.Funding
+  const voteTxUsed = voteYesTx.status !== 'idle' || voteNoTx.status !== 'idle'
 
   return (
     <div className="details">
@@ -123,8 +270,7 @@ export default function CampaignDetails() {
           <CampaignImage uri={campaign.imageURI} title={campaign.title} className="details__image" />
           <div className="card__tags">
             <StateBadge state={campaign.state} />
-            {isActive && goalReached && <span className="tag tag--success">Ținta atinsă</span>}
-            {campaign.withdrawn && <span className="tag">Fonduri retrase</span>}
+            {isFunding && goalReached && <span className="tag tag--success">Ținta atinsă</span>}
           </div>
           <h1>{campaign.title}</h1>
           <p className="details__description">{campaign.description || 'Fără descriere.'}</p>
@@ -144,11 +290,18 @@ export default function CampaignDetails() {
               </dd>
             </div>
             <div>
-              <dt>Termen</dt>
+              <dt>Termen finanțare</dt>
               <dd>{formatDate(campaign.deadline)}</dd>
+            </div>
+            <div>
+              <dt>Eliberat creatorului</dt>
+              <dd>
+                {formatEth(campaign.released)} din {formatEth(campaign.totalFunds)} ETH
+              </dd>
             </div>
           </dl>
 
+          <MilestoneTimeline campaign={campaign} />
           <History entries={history} account={account} />
         </article>
 
@@ -170,15 +323,16 @@ export default function CampaignDetails() {
               </div>
               <div>
                 <strong>
-                  <Countdown campaign={campaign} onExpire={() => refresh().catch(() => {})} endedText="—" />
+                  {campaign.claimedCount}/{campaign.milestoneCount}
                 </strong>
-                <span className="muted">{isActive ? 'rămas' : 'încheiată'}</span>
+                <span className="muted">etape plătite</span>
               </div>
             </div>
+            <DeadlineNotice campaign={campaign} onExpire={() => refresh().catch(() => {})} />
           </section>
 
           {!account ? (
-            <p className="hint">Conectează portofelul ca să donezi sau să-ți vezi contribuția.</p>
+            <p className="hint">Conectează portofelul ca să donezi, să votezi sau să-ți vezi contribuția.</p>
           ) : (
             <section className="panel">
               <h2>Contul tău</h2>
@@ -195,19 +349,88 @@ export default function CampaignDetails() {
             </section>
           )}
 
-          {account && !wrongNetwork && isActive && (
+          {account && !wrongNetwork && isFunding && (
             <DonatePanel campaign={campaign} contract={contract} onDone={refresh} />
           )}
 
-          {(canWithdraw || withdrawTx.status !== 'idle') && (
+          {account && phase === 'voting' && (isBacker || voteTxUsed) && (
             <section className="panel panel--highlight">
-              <h2>Retrage fondurile</h2>
+              <h2>
+                Vot: etapa {n}, „{current.title}”
+              </h2>
+              {current.proofURI && (
+                <p>
+                  Dovada creatorului: <ProofLink uri={current.proofURI} />
+                </p>
+              )}
+              <VoteTally milestone={current} />
+              {myVote ? (
+                <p>
+                  {myVote.approve == null
+                    ? 'Ai votat deja pentru această etapă.'
+                    : `Ai votat „${myVote.approve ? 'Da' : 'Nu'}” pentru această etapă, cu greutatea de ${formatEth(myVote.weight)} ETH.`}
+                </p>
+              ) : (
+                <p>
+                  Votul tău cântărește <strong>{formatEth(myContribution)} ETH</strong>, cât ai donat. Etapa e respinsă
+                  doar dacă „Nu” cântărește mai mult decât „Da”.
+                </p>
+              )}
+              {(canVote || voteYesTx.status !== 'idle') && <TxAction tx={voteYesTx} label="Aprob" />}
+              {(canVote || voteNoTx.status !== 'idle') && <TxAction tx={voteNoTx} label="Resping" variant="secondary" />}
+            </section>
+          )}
+          {account && phase === 'voting' && !isBacker && !isCreator && (
+            <p className="hint">Doar donatorii campaniei votează etapele.</p>
+          )}
+
+          {(canClaimAdvance || claimAdvanceTx.status !== 'idle') && (
+            <section className="panel panel--highlight">
+              <h2>Retrage avansul</h2>
               <p>
-                {canWithdraw
-                  ? `Ținta a fost atinsă. Poți retrage ${formatEth(campaign.raised)} ETH în portofelul tău.`
-                  : 'Fondurile au fost transferate în portofelul tău.'}
+                {canClaimAdvance
+                  ? `Ținta a fost atinsă. Poți retrage avansul (etapa 1, ${formatBps(campaign.milestones[0].bps)}%): ~${formatEth(trancheAmount(campaign, 0))} ETH.${isFunding ? ' Retragerea închide donațiile.' : ''}`
+                  : 'Avansul a fost transferat în portofelul tău.'}
               </p>
-              <TxAction tx={withdrawTx} label="Retrage" />
+              <TxAction tx={claimAdvanceTx} label="Retrage avansul" />
+            </section>
+          )}
+
+          {(canRequestVote || requestVoteTx.status !== 'idle') && (
+            <section className="panel panel--highlight">
+              <h2>Cere votul pentru etapa {n}</h2>
+              {canRequestVote ? (
+                <>
+                  <p>
+                    Publică dovada că etapa „{current.title}” a fost realizată (de exemplu o poză sau un document urcat
+                    pe IPFS). Donatorii votează apoi dacă se eliberează tranșa de ~
+                    {formatEth(trancheAmount(campaign, campaign.claimedCount))} ETH.
+                  </p>
+                  <label className="field">
+                    <span>Link către dovadă</span>
+                    <input
+                      value={proofURI}
+                      onChange={(event) => setProofURI(event.target.value)}
+                      placeholder="ipfs://<CID>"
+                    />
+                  </label>
+                </>
+              ) : (
+                <p>Votul a fost deschis.</p>
+              )}
+              <TxAction tx={requestVoteTx} label="Cere votul" />
+            </section>
+          )}
+
+          {(canClaimTranche || claimTrancheTx.status !== 'idle') && (
+            <section className="panel panel--highlight">
+              <h2>Retrage tranșa</h2>
+              <p>
+                {canClaimTranche
+                  ? `Votul s-a încheiat și etapa ${n} („${current.title}”) a fost aprobată. Poți retrage ~${formatEth(trancheAmount(campaign, campaign.claimedCount))} ETH.`
+                  : 'Tranșa a fost transferată în portofelul tău.'}
+              </p>
+              <TxAction tx={claimTrancheTx} label={canClaimTranche ? `Retrage tranșa etapei ${n}` : 'Retrage tranșa'} />
             </section>
           )}
 
@@ -215,16 +438,18 @@ export default function CampaignDetails() {
             <section className="panel panel--highlight">
               <h2>Recuperează banii</h2>
               <p>
-                {canRefund
-                  ? `Campania a expirat fără să atingă ținta. Îți poți lua înapoi ${formatEth(myContribution)} ETH.`
-                  : 'Contribuția ta a fost returnată în portofel.'}
+                {!canRefund
+                  ? 'Banii au fost returnați în portofelul tău.'
+                  : state === STATE.Failed
+                    ? `Campania s-a încheiat fără să atingă ținta. Îți recuperezi toată contribuția: ${formatEth(myRefundable)} ETH.`
+                    : `Campania a fost anulată. Primești partea ta din fondurile rămase (contribuția × rămas / total): ${formatEth(myRefundable)} ETH.`}
               </p>
-              <TxAction tx={refundTx} label="Refund" />
+              <TxAction tx={refundTx} label={canRefund ? `Recuperează ${formatEth(myRefundable)} ETH` : 'Recuperează'} />
             </section>
           )}
 
-          {isCreator && isActive && !goalReached && (
-            <p className="hint">Ești creatorul campaniei. Poți retrage banii după ce ținta e atinsă.</p>
+          {isCreator && isFunding && !goalReached && (
+            <p className="hint">Ești creatorul campaniei. Poți retrage avansul (etapa 1) după ce ținta e atinsă.</p>
           )}
         </aside>
       </div>

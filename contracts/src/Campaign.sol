@@ -2,18 +2,54 @@
 pragma solidity ^0.8.31;
 
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ISupporterNFT} from "./interfaces/ISupporterNFT.sol";
 import {CrowdfundMath} from "./libraries/CrowdfundMath.sol";
 
 /// @title Campaign
-/// @notice A crowdfunding campaign. Accepts contributions until the deadline. If the goal is met,
-///         the creator withdraws the funds; otherwise, each backer claims their own refund
-///         (withdrawal pattern).
+/// @notice A crowdfunding campaign whose funds are released in milestones. Contributions are
+///         accepted until the deadline. Once the goal is met, the creator claims the first
+///         tranche as an advance; every later tranche needs a proof (usually on IPFS) and a vote
+///         of the backers, weighted by the amount each contributed. If the vote is rejected or
+///         the creator stops acting in time, the campaign is cancelled and every backer claims
+///         their share of the remaining funds (withdrawal pattern). If the goal is not met,
+///         backers get their full contribution back.
 contract Campaign is ReentrancyGuard {
     enum State {
-        Active,
-        Successful,
-        Failed
+        Funding,
+        InProgress,
+        Completed,
+        Failed,
+        Cancelled
+    }
+
+    /// @notice Constructor parameters, grouped to keep the stack small.
+    struct Config {
+        address creator;
+        ISupporterNFT nft;
+        string title;
+        string description;
+        string imageURI;
+        uint256 goal;
+        uint256 deadline;
+        uint256 votingPeriod;
+        uint256 milestoneTimeout;
+    }
+
+    /// @notice A milestone as given at creation: its title and its share of the funds, in basis points.
+    struct MilestoneInput {
+        string title;
+        uint16 bps;
+    }
+
+    struct Milestone {
+        string title;
+        uint16 bps;
+        string proofURI;
+        uint256 voteEnd;
+        uint256 yesWeight;
+        uint256 noWeight;
+        uint256 released;
     }
 
     struct Summary {
@@ -25,15 +61,22 @@ contract Campaign is ReentrancyGuard {
         uint256 raised;
         uint256 deadline;
         uint256 backersCount;
-        bool withdrawn;
+        uint256 milestoneCount;
+        uint256 claimedCount;
+        uint256 released;
+        uint256 nextDeadline;
         State state;
     }
+
+    uint256 public constant MAX_MILESTONES = 5;
 
     address public immutable creator;
     address public immutable factory;
     ISupporterNFT public immutable nft;
     uint256 public immutable goal;
     uint256 public immutable deadline;
+    uint256 public immutable votingPeriod;
+    uint256 public immutable milestoneTimeout;
 
     string public title;
     string public description;
@@ -41,19 +84,39 @@ contract Campaign is ReentrancyGuard {
 
     uint256 public raised;
     uint256 public backersCount;
-    bool public withdrawn;
+
+    /// @notice How many tranches the creator has claimed; also the index of the current milestone.
+    uint256 public claimedCount;
+    /// @notice Total ETH paid out to the creator so far.
+    uint256 public released;
+    /// @notice When the last tranche was claimed; starts the timeout for the next vote request.
+    uint256 public lastClaimAt;
+
+    Milestone[] private _milestones;
 
     mapping(address => uint256) public contributions;
+    mapping(uint256 milestone => mapping(address backer => bool)) public hasVoted;
 
     event Contributed(address indexed backer, uint256 amount, uint256 totalRaised);
-    event Withdrawn(address indexed creator, uint256 amount);
+    event MilestoneReleased(uint256 indexed index, uint256 amount);
+    event MilestoneVoteRequested(uint256 indexed index, string proofURI, uint256 voteEnd);
+    event Voted(address indexed backer, uint256 indexed index, bool approve, uint256 weight);
     event Refunded(address indexed backer, uint256 amount);
 
     error NotCreator();
     error WrongState(State expected, State actual);
+    error NotRefundable(State actual);
+    error InvalidMilestones();
     error ZeroAmount();
     error GoalNotReached();
-    error AlreadyWithdrawn();
+    error PreviousMilestoneNotClaimed();
+    error VoteAlreadyRequested();
+    error VoteNotRequested();
+    error VoteStillOpen();
+    error NoVoteOpen();
+    error EmptyProof();
+    error NotBacker();
+    error AlreadyVoted();
     error NothingToRefund();
     error TransferFailed();
 
@@ -68,68 +131,194 @@ contract Campaign is ReentrancyGuard {
         _;
     }
 
-    /// @dev Called by CampaignFactory, which validates the parameters. `factory` is set to `msg.sender`.
-    ///      `creator_` is the factory's `msg.sender`, so it cannot be the zero address.
-    // forge-lint: disable-next-item(missing-zero-check)
-    constructor(
-        address creator_,
-        ISupporterNFT nft_,
-        string memory title_,
-        string memory description_,
-        string memory imageURI_,
-        uint256 goal_,
-        uint256 deadline_
-    ) {
-        creator = creator_;
+    /// @dev Called by CampaignFactory, which validates the other parameters. `factory` is set to `msg.sender`.
+    ///      `cfg.creator` is the factory's `msg.sender`, so it cannot be the zero address.
+    ///      Milestones are validated here: 1 to MAX_MILESTONES, non-empty titles, positive shares adding up to 100%.
+    constructor(Config memory cfg, MilestoneInput[] memory milestones) {
+        uint256 count = milestones.length;
+        if (count == 0 || count > MAX_MILESTONES) revert InvalidMilestones();
+
+        uint256 totalBps = 0;
+        bool emptyEntry = false;
+        for (uint256 i = 0; i < count; i++) {
+            MilestoneInput memory input = milestones[i];
+            emptyEntry = emptyEntry || input.bps == 0 || bytes(input.title).length == 0;
+            totalBps += input.bps;
+
+            Milestone storage m = _milestones.push();
+            m.title = input.title;
+            m.bps = input.bps;
+        }
+        if (emptyEntry || totalBps != CrowdfundMath.BPS) revert InvalidMilestones();
+
+        creator = cfg.creator;
         factory = msg.sender;
-        nft = nft_;
-        title = title_;
-        description = description_;
-        imageURI = imageURI_;
-        goal = goal_;
-        deadline = deadline_;
+        nft = cfg.nft;
+        title = cfg.title;
+        description = cfg.description;
+        imageURI = cfg.imageURI;
+        goal = cfg.goal;
+        deadline = cfg.deadline;
+        votingPeriod = cfg.votingPeriod;
+        milestoneTimeout = cfg.milestoneTimeout;
     }
 
+    // ------------------------------------------------------------------ backers
+
     /// @notice Contribute ETH to the campaign. Your first contribution mints you a Supporter NFT.
-    function contribute() external payable inState(State.Active) {
+    function contribute() external payable inState(State.Funding) {
         _contribute(msg.sender, msg.value);
     }
 
     /// @notice ETH sent directly to the campaign address counts as a contribution.
-    receive() external payable inState(State.Active) {
+    receive() external payable inState(State.Funding) {
         _contribute(msg.sender, msg.value);
     }
 
-    /// @notice The creator withdraws all raised ETH. Allowed any time once the goal is met, only once.
-    function withdraw() external nonReentrant onlyCreator {
-        if (withdrawn) revert AlreadyWithdrawn();
-        if (raised < goal) revert GoalNotReached();
+    /// @notice Vote on the milestone currently under review. The vote weighs as much as your contribution.
+    /// @dev Contributions are frozen once funding closes, so voting power cannot be bought during a vote.
+    // forge-lint: disable-next-item(block-timestamp)
+    function vote(bool approve) external {
+        uint256 index = claimedCount;
+        if (index == 0 || index == _milestones.length) revert NoVoteOpen();
+        Milestone storage m = _milestones[index];
+        if (m.voteEnd == 0 || block.timestamp >= m.voteEnd) revert NoVoteOpen();
 
-        withdrawn = true;
-        uint256 amount = address(this).balance;
-        emit Withdrawn(creator, amount);
+        uint256 weight = contributions[msg.sender];
+        if (weight == 0) revert NotBacker();
+        if (hasVoted[index][msg.sender]) revert AlreadyVoted();
 
-        _send(creator, amount);
+        hasVoted[index][msg.sender] = true;
+        if (approve) {
+            m.yesWeight += weight;
+        } else {
+            m.noWeight += weight;
+        }
+        emit Voted(msg.sender, index, approve, weight);
     }
 
-    /// @notice If the campaign failed, the backer gets their full contribution back.
-    function refund() external nonReentrant inState(State.Failed) {
-        uint256 amount = contributions[msg.sender];
+    /// @notice Get your money back: all of it if the goal was not met, or your share of what is left
+    ///         if the campaign was cancelled.
+    function refund() external nonReentrant {
+        State s = state();
+        if (s != State.Failed && s != State.Cancelled) revert NotRefundable(s);
+        uint256 amount = refundableOf(msg.sender);
         if (amount == 0) revert NothingToRefund();
 
         contributions[msg.sender] = 0;
+        // No external call happens before this event: the linter counts the internal call to the
+        // public view `refundableOf` as one.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit Refunded(msg.sender, amount);
 
         _send(msg.sender, amount);
     }
 
-    /// @notice Current state, derived from time, amount raised and withdrawal.
-    /// @dev A validator can shift `block.timestamp` by a few seconds; irrelevant with a 1-minute minimum duration.
+    // ------------------------------------------------------------------ creator
+
+    /// @notice Claim the next tranche. The first one only needs the goal to be met; each later one
+    ///         needs its vote to be over and not rejected. Claiming the first tranche closes funding.
+    // forge-lint: disable-next-item(block-timestamp)
+    function claimMilestone() external nonReentrant onlyCreator {
+        uint256 index = claimedCount;
+        State s = state();
+        if (index == 0) {
+            if (raised < goal) revert GoalNotReached();
+            if (s == State.Cancelled) revert WrongState(State.InProgress, s);
+        } else {
+            if (s != State.InProgress) revert WrongState(State.InProgress, s);
+            Milestone storage pending = _milestones[index];
+            if (pending.voteEnd == 0) revert VoteNotRequested();
+            if (block.timestamp < pending.voteEnd) revert VoteStillOpen();
+        }
+
+        uint256 amount = _trancheAmount(index);
+        _milestones[index].released = amount;
+        claimedCount = index + 1;
+        released += amount;
+        lastClaimAt = block.timestamp;
+        // No external call happens before this event: the linter counts the internal call to the
+        // public view `totalFunds` (inside `_trancheAmount`) as one.
+        // forge-lint: disable-next-line(reentrancy-events)
+        emit MilestoneReleased(index, amount);
+
+        _send(creator, amount);
+    }
+
+    /// @notice Publish the proof for the next milestone and open the backers' vote on it.
+    /// @param proofURI Where the proof lives, usually `ipfs://<CID>`.
+    function requestMilestoneVote(string calldata proofURI) external onlyCreator inState(State.InProgress) {
+        uint256 index = claimedCount;
+        if (index == 0) revert PreviousMilestoneNotClaimed();
+        Milestone storage m = _milestones[index];
+        if (m.voteEnd != 0) revert VoteAlreadyRequested();
+        if (bytes(proofURI).length == 0) revert EmptyProof();
+
+        m.proofURI = proofURI;
+        m.voteEnd = block.timestamp + votingPeriod;
+        emit MilestoneVoteRequested(index, proofURI, m.voteEnd);
+    }
+
+    // ------------------------------------------------------------------ views
+
+    /// @notice Current state, derived lazily from time, funds, claims and votes; no transaction finalizes it.
+    /// @dev A validator can shift `block.timestamp` by a few seconds; irrelevant with minute-long periods.
     // forge-lint: disable-next-item(block-timestamp)
     function state() public view returns (State) {
-        if (block.timestamp < deadline && !withdrawn) return State.Active;
-        if (block.timestamp >= deadline && raised < goal) return State.Failed;
-        return State.Successful;
+        uint256 index = claimedCount;
+        if (index == _milestones.length) return State.Completed;
+
+        if (index == 0) {
+            if (block.timestamp < deadline) return State.Funding;
+            if (raised < goal) return State.Failed;
+        } else {
+            Milestone storage m = _milestones[index];
+            if (m.voteEnd != 0 && block.timestamp >= m.voteEnd && m.noWeight > m.yesWeight) {
+                return State.Cancelled;
+            }
+        }
+
+        uint256 limit = _actionDeadline();
+        if (limit != 0 && block.timestamp >= limit) return State.Cancelled;
+        return State.InProgress;
+    }
+
+    /// @notice Funds the tranches are computed from. Equal to `raised` for now; external matching funds
+    ///         will be added here later.
+    function totalFunds() public view returns (uint256) {
+        return raised;
+    }
+
+    /// @notice How much `backer` would get from `refund()` right now (0 if refunds are not open).
+    function refundableOf(address backer) public view returns (uint256) {
+        State s = state();
+        uint256 contributed = contributions[backer];
+        if (s == State.Failed) return contributed;
+        if (s != State.Cancelled) return 0;
+        uint256 total = totalFunds();
+        return Math.mulDiv(contributed, total - released, total);
+    }
+
+    /// @notice The next time limit that matters: the funding deadline, the end of the open vote, or
+    ///         the moment the campaign is cancelled if the creator does not act. 0 if none applies.
+    function nextDeadline() public view returns (uint256) {
+        State s = state();
+        if (s == State.Funding) return deadline;
+        if (s != State.InProgress) return 0;
+        Milestone storage m = _milestones[claimedCount];
+        // forge-lint: disable-next-line(block-timestamp)
+        if (m.voteEnd != 0 && block.timestamp < m.voteEnd) return m.voteEnd;
+        return _actionDeadline();
+    }
+
+    /// @notice All milestones with their proof, vote tally and amount released.
+    function getMilestones() external view returns (Milestone[] memory) {
+        return _milestones;
+    }
+
+    /// @notice Number of milestones.
+    function milestoneCount() external view returns (uint256) {
+        return _milestones.length;
     }
 
     /// @notice Percentage of the goal raised. Can exceed 100.
@@ -137,7 +326,7 @@ contract Campaign is ReentrancyGuard {
         return CrowdfundMath.percent(raised, goal);
     }
 
-    /// @notice Seconds left until the deadline, 0 once it has passed.
+    /// @notice Seconds left until the funding deadline, 0 once it has passed.
     function timeLeft() external view returns (uint256) {
         return CrowdfundMath.timeLeft(deadline, block.timestamp);
     }
@@ -153,10 +342,15 @@ contract Campaign is ReentrancyGuard {
             raised: raised,
             deadline: deadline,
             backersCount: backersCount,
-            withdrawn: withdrawn,
+            milestoneCount: _milestones.length,
+            claimedCount: claimedCount,
+            released: released,
+            nextDeadline: nextDeadline(),
             state: state()
         });
     }
+
+    // ------------------------------------------------------------------ internals
 
     /// @dev Shared logic for `contribute` and `receive`.
     function _contribute(address backer, uint256 amount) internal {
@@ -173,8 +367,34 @@ contract Campaign is ReentrancyGuard {
         if (firstContribution) nft.mint(backer);
     }
 
+    /// @dev Until when the creator must act on the current milestone before the campaign is cancelled:
+    ///      claim the first tranche after the deadline, request the next vote after a claim, or claim
+    ///      an approved tranche after its vote. 0 while a vote is open or funding is still running.
+    function _actionDeadline() internal view returns (uint256) {
+        uint256 index = claimedCount;
+        if (index == 0) return deadline + milestoneTimeout;
+        Milestone storage m = _milestones[index];
+        if (m.voteEnd == 0) return lastClaimAt + milestoneTimeout;
+        // forge-lint: disable-next-line(block-timestamp)
+        if (block.timestamp < m.voteEnd) return 0;
+        return m.voteEnd + milestoneTimeout;
+    }
+
+    /// @dev The tranche for milestone `index` is its cumulative share of the total funds minus what was
+    ///      already released, so the tranches adjust if the total grows later. The last one takes the
+    ///      rest, so the tranches add up exactly to the total. At most MAX_MILESTONES iterations.
+    function _trancheAmount(uint256 index) internal view returns (uint256) {
+        uint256 total = totalFunds();
+        if (index + 1 == _milestones.length) return total - released;
+        uint256 cumulativeBps = 0;
+        for (uint256 i = 0; i <= index; i++) {
+            cumulativeBps += _milestones[i].bps;
+        }
+        return CrowdfundMath.share(total, cumulativeBps) - released;
+    }
+
     /// @dev The only place ETH leaves the contract. Uses `call`, not `transfer`/`send` (deprecated since 0.8.31).
-    ///      The recipient is only the creator (`withdraw`) or a backer with a contribution (`refund`).
+    ///      The recipient is only the creator (`claimMilestone`) or a backer with a contribution (`refund`).
     function _send(address to, uint256 amount) private {
         // forge-lint: disable-next-line(arbitrary-send-eth)
         (bool ok,) = to.call{value: amount}("");

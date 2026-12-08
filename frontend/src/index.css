@@ -513,9 +513,21 @@ code {
   color: var(--success);
 }
 
+.badge--progress {
+  background: var(--surface-2);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
 .badge--failed {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.badge--cancelled {
+  background: var(--surface-2);
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
 }
 
 .tag {
@@ -622,6 +634,18 @@ code {
   width: auto;
   border-left: none;
   border-radius: 0 8px 8px 0;
+}
+
+.input-group__suffix {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .chips {
@@ -883,7 +907,7 @@ p.gas {
 
 .history__item {
   display: grid;
-  grid-template-columns: 90px 1fr auto auto;
+  grid-template-columns: 110px 1fr auto auto;
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
@@ -905,7 +929,9 @@ p.gas {
   color: var(--success);
 }
 
-.history__item--Withdrawn .history__type {
+.history__item--MilestoneReleased .history__type,
+.history__item--MilestoneVoteRequested .history__type,
+.history__item--Voted .history__type {
   color: var(--primary);
 }
 
@@ -916,6 +942,261 @@ p.gas {
 .history__time {
   font-size: 13px;
   text-align: right;
+}
+
+/* ---------- deadline notice ---------- */
+
+.panel p.deadline {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  font-size: 14px;
+}
+
+.panel p.deadline--warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.panel p.deadline--closed {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+/* ---------- milestones ---------- */
+
+.milestones {
+  margin-top: 32px;
+}
+
+.milestones h2 {
+  font-size: 20px;
+}
+
+.milestones__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.milestone {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.milestone__number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.milestone__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.milestone__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 15px;
+}
+
+.milestone__status {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.milestone__amount {
+  margin: 0;
+}
+
+.milestone--paid .milestone__number {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.milestone--paid .milestone__status,
+.milestone--approved .milestone__status {
+  color: var(--success);
+}
+
+.milestone--voting {
+  border-color: var(--primary);
+}
+
+.milestone--voting .milestone__number {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.milestone--voting .milestone__status {
+  color: var(--primary);
+}
+
+.milestone--rejected {
+  border-color: var(--danger);
+}
+
+.milestone--rejected .milestone__number,
+.milestone--rejected .milestone__status {
+  color: var(--danger);
+}
+
+.milestones__rule {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.tally {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tally__bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.tally__yes {
+  background: var(--success);
+}
+
+.tally__no {
+  background: var(--danger);
+}
+
+.tally__legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.tally__label--yes {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.tally__label--no {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ---------- milestone editor ---------- */
+
+.milestone-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.milestone-editor legend {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.milestone-editor__help {
+  margin: 0;
+  font-size: 13px;
+}
+
+.milestone-editor__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.milestone-editor__row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 110px auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.milestone-editor__row input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.milestone-editor__row input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.milestone-editor__row .input-group input {
+  border-radius: 8px 0 0 8px;
+}
+
+.milestone-editor__number {
+  color: var(--muted);
+  font-weight: 700;
+  text-align: center;
+}
+
+.milestone-editor__error {
+  grid-column: 2 / -1;
+  font-size: 13px;
+}
+
+.milestone-editor__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.milestone-editor__total {
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.milestone-editor__total--ok {
+  color: var(--success);
+}
+
+.preview-milestones {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
 }
 
 /* ---------- create ---------- */

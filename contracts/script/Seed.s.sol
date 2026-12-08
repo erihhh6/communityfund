@@ -5,10 +5,15 @@ import {Script, console} from "forge-std/Script.sol";
 import {Campaign} from "../src/Campaign.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
 
-/// @notice Demo campaigns on anvil: one with its goal met, one active, and a 2-minute one that will fail.
+/// @notice Demo campaigns on anvil, one for each part of the milestone flow:
+///         - in progress, with the vote on milestone 2 open;
+///         - still funding;
+///         - in progress, with both backers voting "no", so it gets cancelled when the vote ends;
+///         - a 2-minute campaign that will fail to reach its goal.
 /// @dev Run after Deploy.s.sol: forge script script/Seed.s.sol --rpc-url anvil --broadcast --private-key $ANVIL_KEY
 ///      The factory address is read from broadcast/Deploy.s.sol/<chainId>/run-latest.json
-///      or from the FACTORY environment variable.
+///      or from the FACTORY environment variable. Votes stay open for the factory's voting period
+///      (2 minutes on anvil), so seed right before the demo.
 contract Seed is Script {
     string internal constant ANVIL_MNEMONIC = "test test test test test test test test test test test junk";
 
@@ -17,55 +22,126 @@ contract Seed is Script {
     string internal constant IMG_LIBRARY = "ipfs://bafkreiadyf64xjv2cenjh3ygqe674722ttirzic22gpqdiv3sn53ike5u4";
     string internal constant IMG_GARDEN = "ipfs://bafkreifkl6nc2zlb7cykw2iydfk7rbn2fvloanwslydjoirrtovp3bv7ri";
     string internal constant IMG_CONCERT = "ipfs://bafkreif3iodpjqcg6nkgtfujv5ag756gjvhue4tflvruvyxc7xmgers6ne";
+    // Milestone proofs, also on IPFS.
+    string internal constant PROOF_LIBRARY = IMG_LIBRARY;
+    string internal constant PROOF_FESTIVAL = IMG_CONCERT;
+
+    uint256 internal backer1;
+    uint256 internal backer2;
 
     function run() external {
         require(block.chainid == 31337, "Seed.s.sol only runs on anvil (31337)");
 
         CampaignFactory factory = CampaignFactory(_factoryAddress());
-        uint256 backer1 = vm.deriveKey(ANVIL_MNEMONIC, 1);
-        uint256 backer2 = vm.deriveKey(ANVIL_MNEMONIC, 2);
+        backer1 = vm.deriveKey(ANVIL_MNEMONIC, 1);
+        backer2 = vm.deriveKey(ANVIL_MNEMONIC, 2);
 
         // Account 0 (the --private-key key) is the creator of all campaigns.
         vm.startBroadcast();
-        address funded = factory.createCampaign(
-            unicode"Bibliotecă pentru școala din sat",
-            unicode"Cărți noi și rafturi pentru școala generală din Valea Mare. Ținta a fost deja atinsă.",
-            IMG_LIBRARY,
-            1 ether,
-            7 days
+        Campaign library_ = Campaign(
+            payable(factory.createCampaign(
+                    unicode"Bibliotecă pentru școala din sat",
+                    unicode"Cărți noi și rafturi pentru școala generală din Valea Mare. Banii se eliberează pe etape, după votul donatorilor.",
+                    IMG_LIBRARY,
+                    1 ether,
+                    7 days,
+                    _three(unicode"Rafturi și mobilier", 3000, unicode"Cărți noi", 5000, "Inaugurare", 2000)
+                ))
         );
-        address active = factory.createCampaign(
-            unicode"Grădină comunitară în cartier",
-            unicode"Straturi înălțate, unelte și un sistem de irigare pentru grădina din spatele blocului.",
-            IMG_GARDEN,
-            5 ether,
-            30 days
+        Campaign garden = Campaign(
+            payable(factory.createCampaign(
+                    unicode"Grădină comunitară în cartier",
+                    unicode"Straturi înălțate, unelte și un sistem de irigare pentru grădina din spatele blocului.",
+                    IMG_GARDEN,
+                    5 ether,
+                    30 days,
+                    _three(unicode"Straturi înălțate", 4000, "Unelte", 3000, "Sistem de irigare", 3000)
+                ))
         );
-        address failing = factory.createCampaign(
-            "Concert caritabil",
-            unicode"Campanie de 2 minute, făcută să eșueze: după termen, donatorii își cer banii înapoi.",
-            IMG_CONCERT,
-            3 ether,
-            2 minutes
+        Campaign festival = Campaign(
+            payable(factory.createCampaign(
+                    unicode"Festival de film în aer liber",
+                    unicode"Proiecții gratuite în parc. Donatorii nu sunt mulțumiți de prima etapă și votează „nu”.",
+                    "",
+                    1 ether,
+                    7 days,
+                    _two(unicode"Echipament de proiecție", 4000, unicode"Licențe pentru filme", 6000)
+                ))
+        );
+        Campaign concert = Campaign(
+            payable(factory.createCampaign(
+                    "Concert caritabil",
+                    unicode"Campanie de 2 minute, făcută să eșueze: după termen, donatorii își cer banii înapoi.",
+                    IMG_CONCERT,
+                    3 ether,
+                    2 minutes,
+                    _one(unicode"Organizarea concertului")
+                ))
         );
         vm.stopBroadcast();
 
-        _donate(backer1, funded, 0.6 ether);
-        _donate(backer2, funded, 0.5 ether);
-        _donate(backer1, active, 1 ether);
-        _donate(backer1, failing, 0.5 ether);
-        _donate(backer2, failing, 0.3 ether);
+        _donate(backer1, library_, 0.6 ether);
+        _donate(backer2, library_, 0.5 ether);
+        _donate(backer1, garden, 1 ether);
+        _donate(backer1, festival, 0.7 ether);
+        _donate(backer2, festival, 0.4 ether);
+        _donate(backer1, concert, 0.5 ether);
+        _donate(backer2, concert, 0.3 ether);
+
+        // The creator takes the advance (milestone 1) and asks for the vote on milestone 2.
+        vm.startBroadcast();
+        library_.claimMilestone();
+        library_.requestMilestoneVote(PROOF_LIBRARY);
+        festival.claimMilestone();
+        festival.requestMilestoneVote(PROOF_FESTIVAL);
+        vm.stopBroadcast();
+
+        _vote(backer1, festival, false);
+        _vote(backer2, festival, false);
 
         console.log("Factory:          ", address(factory));
-        console.log("Goal reached:     ", funded);
-        console.log("Active:           ", active);
-        console.log("Fails in 2 min:   ", failing);
+        console.log("Vote open:        ", address(library_));
+        console.log("Funding:          ", address(garden));
+        console.log("Vote rejected:    ", address(festival));
+        console.log("Fails in 2 min:   ", address(concert));
     }
 
-    function _donate(uint256 privateKey, address campaign, uint256 amount) internal {
+    function _donate(uint256 privateKey, Campaign campaign, uint256 amount) internal {
         vm.startBroadcast(privateKey);
-        Campaign(payable(campaign)).contribute{value: amount}();
+        campaign.contribute{value: amount}();
         vm.stopBroadcast();
+    }
+
+    function _vote(uint256 privateKey, Campaign campaign, bool approve) internal {
+        vm.startBroadcast(privateKey);
+        campaign.vote(approve);
+        vm.stopBroadcast();
+    }
+
+    function _one(string memory title) internal pure returns (Campaign.MilestoneInput[] memory list) {
+        list = new Campaign.MilestoneInput[](1);
+        list[0] = Campaign.MilestoneInput(title, 10_000);
+    }
+
+    function _two(string memory a, uint16 aBps, string memory b, uint16 bBps)
+        internal
+        pure
+        returns (Campaign.MilestoneInput[] memory list)
+    {
+        list = new Campaign.MilestoneInput[](2);
+        list[0] = Campaign.MilestoneInput(a, aBps);
+        list[1] = Campaign.MilestoneInput(b, bBps);
+    }
+
+    function _three(string memory a, uint16 aBps, string memory b, uint16 bBps, string memory c, uint16 cBps)
+        internal
+        pure
+        returns (Campaign.MilestoneInput[] memory list)
+    {
+        list = new Campaign.MilestoneInput[](3);
+        list[0] = Campaign.MilestoneInput(a, aBps);
+        list[1] = Campaign.MilestoneInput(b, bBps);
+        list[2] = Campaign.MilestoneInput(c, cBps);
     }
 
     function _factoryAddress() internal view returns (address) {

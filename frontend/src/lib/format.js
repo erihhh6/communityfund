@@ -32,6 +32,11 @@ export function pluralRo(count, one, many) {
   return `${count} ${de}${many}`
 }
 
+// Basis points → percentage: 3000 → "30", 3333 → "33,33"
+export function formatBps(bps) {
+  return (bps / 100).toLocaleString('ro-RO', { maximumFractionDigits: 2 })
+}
+
 export function formatTimeLeft(seconds) {
   if (seconds <= 0) return 'Expirat'
   const days = Math.floor(seconds / 86400)
@@ -58,4 +63,10 @@ export function resolveImage(uri) {
   if (!uri) return null
   if (uri.startsWith('ipfs://')) return `${IPFS_GATEWAY}/ipfs/${uri.slice('ipfs://'.length).replace(/^ipfs\//, '')}`
   return uri
+}
+
+// Links to milestone proofs: ipfs:// through the gateway, http(s):// as is; anything else is not a link.
+export function resolveLink(uri) {
+  const url = resolveImage(uri)
+  return url && /^https?:\/\//i.test(url) ? url : null
 }

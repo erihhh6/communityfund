@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import CampaignImage from '../components/CampaignImage'
+import MilestoneEditor from '../components/MilestoneEditor'
 import TxAction from '../components/TxAction'
 import { useContracts } from '../hooks/useContracts'
 import { useTransaction } from '../hooks/useTransaction'
 import { useWallet } from '../hooks/useWallet'
 import { factoryInterface } from '../lib/contracts'
-import { formatEth, formatTimeLeft, parseEth } from '../lib/format'
+import { formatBps, formatEth, formatTimeLeft, parseEth } from '../lib/format'
+import { newMilestoneRow, validateMilestones } from '../lib/milestones'
 
 const UNITS = {
   minutes: { label: 'minute', seconds: 60 },
@@ -29,8 +31,21 @@ function validate(form) {
   if (!Number.isFinite(duration) || duration < MIN_DURATION || duration > MAX_DURATION) {
     errors.duration = 'Durata trebuie să fie între 1 minut și 90 de zile.'
   }
-  return { errors, goal, duration }
+
+  const milestones = validateMilestones(form.milestones)
+  if (milestones.error) errors.milestones = milestones.error
+  return { errors, goal, duration, milestones }
 }
+
+const initialForm = () => ({
+  title: '',
+  description: '',
+  imageURI: '',
+  goal: '1',
+  duration: '7',
+  unit: 'days',
+  milestones: [newMilestoneRow('Avans', '30'), newMilestoneRow('Finalizare', '70')],
+})
 
 // The new campaign's address comes from the CampaignCreated event in the receipt.
 function createdCampaignAddress(receipt) {
@@ -46,10 +61,10 @@ export default function CreateCampaign() {
   const { account } = useWallet()
   const { factory } = useContracts()
 
-  const [form, setForm] = useState({ title: '', description: '', imageURI: '', goal: '1', duration: '7', unit: 'days' })
+  const [form, setForm] = useState(initialForm)
   const [touched, setTouched] = useState({})
 
-  const { errors, goal, duration } = validate(form)
+  const { errors, goal, duration, milestones } = validate(form)
   const valid = Object.keys(errors).length === 0
 
   const tx = useTransaction(
@@ -57,7 +72,15 @@ export default function CreateCampaign() {
       ? {
           contract: factory,
           method: 'createCampaign',
-          args: [form.title.trim(), form.description.trim(), form.imageURI.trim(), goal, BigInt(duration)],
+          args: [
+            form.title.trim(),
+            form.description.trim(),
+            form.imageURI.trim(),
+            goal,
+            BigInt(duration),
+            // tuple[] (string title, uint16 bps): ethers encodes objects by field name
+            milestones.milestones,
+          ],
         }
       : null,
     {
@@ -69,6 +92,10 @@ export default function CreateCampaign() {
   )
 
   const update = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }))
+  const updateMilestones = (rows) => {
+    setForm((f) => ({ ...f, milestones: rows }))
+    setTouched((t) => ({ ...t, milestones: true }))
+  }
   const touch = (field) => () => setTouched((t) => ({ ...t, [field]: true }))
   // Errors appear once the user has typed in the field or left it.
   const showError = (field) => (touched[field] || form[field] !== '') && errors[field]
@@ -125,6 +152,14 @@ export default function CreateCampaign() {
             </label>
           </div>
 
+          <MilestoneEditor
+            rows={form.milestones}
+            checked={milestones}
+            onChange={updateMilestones}
+            showErrors={Boolean(touched.milestones)}
+          />
+          {touched.milestones && errors.milestones && <small className="field__error">{errors.milestones}</small>}
+
           {!account ? (
             <p className="hint">Conectează portofelul ca să creezi o campanie.</p>
           ) : !valid ? (
@@ -146,6 +181,13 @@ export default function CreateCampaign() {
                 </span>
                 <span className="muted">{errors.duration ? '—' : formatTimeLeft(duration)}</span>
               </div>
+              <ol className="preview-milestones muted">
+                {milestones.milestones.map((m, i) => (
+                  <li key={form.milestones[i].id}>
+                    {m.title || `Etapa ${i + 1}`} · {formatBps(m.bps)}%{i === 0 && ' (avans, fără vot)'}
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
         </aside>

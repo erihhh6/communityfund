@@ -1,22 +1,35 @@
 import { campaignInterface, factoryInterface, nftInterface, STATE_LABELS } from './contracts'
 
+// Campaign first: `InvalidMilestones` comes from the Campaign constructor, inside `factory.createCampaign`.
 const INTERFACES = [campaignInterface, factoryInterface, nftInterface]
 
 const stateLabel = (value) => STATE_LABELS[Number(value)]?.toLowerCase() ?? `starea ${value}`
 
 // Custom errors from the contracts → user-facing messages.
 const MESSAGES = {
-  NotCreator: () => 'Doar creatorul campaniei poate retrage banii.',
+  NotCreator: () => 'Doar creatorul campaniei poate face această acțiune.',
   WrongState: ([expected, actual]) =>
     `Acțiunea e permisă doar când campania e ${stateLabel(expected)}, iar acum e ${stateLabel(actual)}.`,
+  NotRefundable: ([actual]) =>
+    `Banii se pot recupera doar dacă campania e eșuată sau anulată, iar acum e ${stateLabel(actual)}.`,
+  InvalidMilestones: () =>
+    'Etapele nu sunt valide: între 1 și 5 etape, fiecare cu titlu și procent mai mare decât 0, iar procentele trebuie să însumeze exact 100%.',
   ZeroAmount: () => 'Suma trebuie să fie mai mare decât 0.',
   GoalNotReached: () => 'Ținta nu a fost atinsă încă.',
-  AlreadyWithdrawn: () => 'Banii au fost deja retrași.',
-  NothingToRefund: () => 'Nu ai nicio contribuție de recuperat.',
+  PreviousMilestoneNotClaimed: () => 'Mai întâi trebuie retras avansul (tranșa primei etape).',
+  VoteAlreadyRequested: () => 'Votul pentru această etapă a fost deja cerut.',
+  VoteNotRequested: () => 'Votul pentru această etapă nu a fost cerut încă.',
+  VoteStillOpen: () => 'Votul pentru această etapă e încă deschis. Tranșa se poate retrage după ce se încheie.',
+  NoVoteOpen: () => 'Nu există niciun vot deschis acum.',
+  EmptyProof: () => 'Adaugă link-ul către dovadă (de exemplu ipfs://<CID>).',
+  NotBacker: () => 'Doar donatorii campaniei pot vota.',
+  AlreadyVoted: () => 'Ai votat deja pentru această etapă.',
+  NothingToRefund: () => 'Nu ai nimic de recuperat din această campanie.',
   TransferFailed: () => 'Transferul de ETH către destinatar a eșuat.',
   EmptyTitle: () => 'Titlul nu poate fi gol.',
   InvalidGoal: () => 'Ținta trebuie să fie mai mare decât 0.',
   InvalidDuration: () => 'Durata trebuie să fie între 1 minut și 90 de zile.',
+  InvalidPeriod: () => 'Perioada de vot și termenul pentru etape trebuie să fie mai mari decât 0.',
   NotCampaign: () => 'Doar campaniile create prin factory pot emite NFT-uri.',
   ReentrancyGuardReentrantCall: () => 'Apel reentrant blocat de contract.',
 }

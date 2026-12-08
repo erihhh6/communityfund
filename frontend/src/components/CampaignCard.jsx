@@ -1,15 +1,27 @@
 import { Link } from 'react-router-dom'
+import { useCountdown } from '../hooks/useCountdown'
 import { useWallet } from '../hooks/useWallet'
-import { progressPercent, sameAddress } from '../lib/contracts'
-import { formatEth, pluralRo } from '../lib/format'
+import { STATE, campaignPhase, progressPercent, sameAddress } from '../lib/contracts'
+import { formatEth, formatTimeLeft, pluralRo } from '../lib/format'
 import CampaignImage from './CampaignImage'
-import Countdown from './Countdown'
 import ProgressBar from './ProgressBar'
 import StateBadge from './StateBadge'
+
+// Where the campaign is in its milestones; null while funding.
+function milestoneProgress(campaign) {
+  const { state, claimedCount, milestoneCount } = campaign
+  if (state === STATE.InProgress) return `Etapa ${claimedCount + 1} din ${milestoneCount}`
+  if (state === STATE.Completed || state === STATE.Cancelled) return `Etape plătite: ${claimedCount} din ${milestoneCount}`
+  if (state === STATE.Failed) return 'Ținta nu a fost atinsă'
+  return null
+}
 
 export default function CampaignCard({ campaign, onExpire }) {
   const { account } = useWallet()
   const percent = progressPercent(campaign)
+  const phase = campaignPhase(campaign)
+  // Counts down to the next deadline even when it is not shown, so the card is re-read when the state changes.
+  const remaining = useCountdown(campaign, campaign.nextDeadline, onExpire)
 
   return (
     <Link to={`/campaign/${campaign.address}`} className="card">
@@ -29,7 +41,8 @@ export default function CampaignCard({ campaign, onExpire }) {
         </div>
         <div className="card__meta muted">
           <span>
-            ⏱ <Countdown campaign={campaign} onExpire={onExpire} />
+            {phase === 'funding' ? `⏱ ${formatTimeLeft(remaining)}` : milestoneProgress(campaign)}
+            {phase === 'voting' && ` · vot: ${formatTimeLeft(remaining)}`}
           </span>
           <span>{pluralRo(campaign.backersCount, 'donator', 'donatori')}</span>
         </div>

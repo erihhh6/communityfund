@@ -5,14 +5,21 @@ import { fetchCampaign, sameAddress } from '../lib/contracts'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
-const HISTORY_EVENTS = ['Contributed', 'Withdrawn', 'Refunded']
+const HISTORY_EVENTS = ['Contributed', 'MilestoneReleased', 'MilestoneVoteRequested', 'Voted', 'Refunded']
 
+// An event → a history entry. Fields an event does not have stay null.
 function toEntry(event) {
+  const args = event.args.toObject()
   return {
     id: `${event.transactionHash}-${event.index}`,
     type: event.eventName,
-    account: event.args[0],
-    amount: event.args[1],
+    account: args.backer ?? null,
+    // ETH amount: donated, released or refunded; for a vote, its weight
+    amount: args.amount ?? args.weight ?? null,
+    // `index` in the milestone events is the milestone's index
+    milestone: args.index != null ? Number(args.index) : null,
+    approve: args.approve ?? null,
+    proofURI: args.proofURI ?? null,
     blockNumber: event.blockNumber,
     index: event.index,
     txHash: event.transactionHash,
@@ -27,8 +34,11 @@ function mergeEntries(list, entries) {
   return [...byId.values()].sort((a, b) => b.blockNumber - a.blockNumber || b.index - a.index)
 }
 
+const NO_ACCOUNT_DATA = { contribution: 0n, refundable: 0n, votedOn: null, voted: false }
+
 /**
- * A campaign, with its event history (queryFilter + live), the connected account's contribution
+ * A campaign, with its milestones, its event history (queryFilter + live) and, for the connected
+ * account: the contribution, what refund() would return, whether it voted on the current milestone
  * and the Supporter NFT received for it.
  */
 export function useCampaign(address) {
@@ -44,7 +54,7 @@ export function useCampaign(address) {
   const accountKey = loadKey && account ? `${loadKey}/${account}` : null
 
   const [data, setData] = useState({ key: null, campaign: null, history: [], error: null })
-  const [mine, setMine] = useState({ key: null, value: 0n })
+  const [mine, setMine] = useState({ key: null, value: NO_ACCOUNT_DATA })
   const [nftState, setNftState] = useState({ key: null, tokenId: null })
 
   const loaded = data.key === loadKey
@@ -52,8 +62,16 @@ export function useCampaign(address) {
   const history = loaded ? data.history : []
   const error = !valid ? 'Adresa din link nu e o adresă Ethereum validă.' : loaded ? data.error : null
   const loading = Boolean(loadKey) && !loaded
-  const myContribution = mine.key === accountKey ? mine.value : 0n
+  const myData = mine.key === accountKey ? mine.value : NO_ACCOUNT_DATA
   const myNftId = nft && nftState.key === accountKey ? nftState.tokenId : null
+
+  // My vote on the current milestone: `hasVoted` says whether I voted, the Voted event says how.
+  const current = campaign?.claimedCount
+  const myVoteEvent = history.find(
+    (entry) => entry.type === 'Voted' && entry.milestone === current && sameAddress(entry.account, account),
+  )
+  const votedCurrent = Boolean(myVoteEvent) || (myData.votedOn === current && myData.voted)
+  const myVote = votedCurrent ? { approve: myVoteEvent?.approve ?? null, weight: myVoteEvent?.amount ?? null } : null
 
   const refreshCampaign = useCallback(async () => {
     if (!loadKey) return
@@ -61,10 +79,15 @@ export function useCampaign(address) {
     setData((d) => (d.key === loadKey ? { ...d, campaign: fresh } : d))
   }, [loadKey, contract, blockTag])
 
-  const fetchMine = useCallback(
-    async () => ({ key: accountKey, value: await contract.contributions(account, { blockTag }) }),
-    [accountKey, contract, account, blockTag],
-  )
+  const fetchMine = useCallback(async () => {
+    const votedOn = await contract.claimedCount({ blockTag })
+    const [contribution, refundable, voted] = await Promise.all([
+      contract.contributions(account, { blockTag }),
+      contract.refundableOf(account, { blockTag }),
+      contract.hasVoted(votedOn, account, { blockTag }),
+    ])
+    return { key: accountKey, value: { contribution, refundable, votedOn: Number(votedOn), voted } }
+  }, [accountKey, contract, account, blockTag])
 
   // My NFT for this campaign: tokens minted to me, filtered by campaignOf.
   const fetchNft = useCallback(async () => {
@@ -150,7 +173,8 @@ export function useCampaign(address) {
     }
   }, [accountKey, nft, fetchNft])
 
-  // Observer: every contribution, withdrawal or refund shows up immediately in the history and totals.
+  // Observer: every contribution, tranche, vote request, vote or refund shows up immediately
+  // in the history, the totals and the milestones.
   useEffect(() => {
     if (!loadKey) return
     const onEvent = async (...args) => {
@@ -165,5 +189,16 @@ export function useCampaign(address) {
     }
   }, [loadKey, contract, refresh, addTimestamps])
 
-  return { campaign, contract, history, myContribution, myNftId, loading, error, refresh }
+  return {
+    campaign,
+    contract,
+    history,
+    myContribution: myData.contribution,
+    myRefundable: myData.refundable,
+    myVote,
+    myNftId,
+    loading,
+    error,
+    refresh,
+  }
 }

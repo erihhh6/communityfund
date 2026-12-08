@@ -6,10 +6,13 @@ import { useWallet } from './useWallet'
 const GAS_MARGIN_PERCENT = 120n
 const ESTIMATE_DEBOUNCE_MS = 400
 
+// Arguments can be nested (e.g. the milestones array of createCampaign) and can hold bigints.
+const serializeArgs = (args) => JSON.stringify(args, (_, value) => (typeof value === 'bigint' ? value.toString() : value))
+
 function requestKey(request) {
   if (!request) return null
   const target = request.contract ? request.contract.target : request.to
-  return [target, request.method ?? 'transfer', ...(request.args ?? []).map(String), String(request.value ?? '')].join('|')
+  return [target, request.method ?? 'transfer', serializeArgs(request.args ?? []), String(request.value ?? '')].join('|')
 }
 
 // Function call → { to, data, value? }; plain transfer → { to, value }.

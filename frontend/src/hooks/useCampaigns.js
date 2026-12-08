@@ -4,11 +4,10 @@ import { campaignInterface, fetchCampaign, sameAddress } from '../lib/contracts'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
-// Any contribution, withdrawal or refund, from any campaign.
+// Any contribution, paid tranche, vote request, vote or refund, from any campaign.
+const ACTIVITY_EVENTS = ['Contributed', 'MilestoneReleased', 'MilestoneVoteRequested', 'Voted', 'Refunded']
 const ACTIVITY_FILTER = {
-  topics: [
-    ['Contributed', 'Withdrawn', 'Refunded'].map((name) => campaignInterface.getEvent(name).topicHash),
-  ],
+  topics: [ACTIVITY_EVENTS.map((name) => campaignInterface.getEvent(name).topicHash)],
 }
 
 /** All campaigns from the factory, newest first, updated live from events. */
@@ -51,7 +50,7 @@ export function useCampaigns() {
     // Observer: new campaigns appear without a refresh...
     const onCreated = (campaign) => reload(campaign, { add: true }).catch(() => {})
     factory.on('CampaignCreated', onCreated)
-    // ...and contributions, withdrawals and refunds update that campaign's card.
+    // ...and any activity in a campaign updates its card.
     const onActivity = (log) => reload(log.address).catch(() => {})
     readProvider.on(ACTIVITY_FILTER, onActivity)
 

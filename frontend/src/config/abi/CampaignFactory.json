@@ -1,7 +1,18 @@
 [
   {
     "type": "constructor",
-    "inputs": [],
+    "inputs": [
+      {
+        "name": "votingPeriod_",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "milestoneTimeout_",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
     "stateMutability": "nonpayable"
   },
   {
@@ -90,6 +101,23 @@
         "name": "duration",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "milestones",
+        "type": "tuple[]",
+        "internalType": "struct Campaign.MilestoneInput[]",
+        "components": [
+          {
+            "name": "title",
+            "type": "string",
+            "internalType": "string"
+          },
+          {
+            "name": "bps",
+            "type": "uint16",
+            "internalType": "uint16"
+          }
+        ]
       }
     ],
     "outputs": [
@@ -154,6 +182,19 @@
   },
   {
     "type": "function",
+    "name": "milestoneTimeout",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "nft",
     "inputs": [],
     "outputs": [
@@ -161,6 +202,19 @@
         "name": "",
         "type": "address",
         "internalType": "contract SupporterNFT"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "votingPeriod",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -215,6 +269,11 @@
   {
     "type": "error",
     "name": "InvalidGoal",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidPeriod",
     "inputs": []
   }
 ]

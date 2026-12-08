@@ -13,9 +13,14 @@ contract SupporterNFTTest is Test {
     address internal alice = makeAddr("alice");
 
     function setUp() public {
-        factory = new CampaignFactory();
+        factory = new CampaignFactory(1 days, 1 days);
         nft = factory.nft();
-        campaign = factory.createCampaign("Titlu", "", "", 1 ether, 1 days);
+        campaign = factory.createCampaign("Titlu", "", "", 1 ether, 1 days, _oneMilestone());
+    }
+
+    function _oneMilestone() internal pure returns (Campaign.MilestoneInput[] memory list) {
+        list = new Campaign.MilestoneInput[](1);
+        list[0] = Campaign.MilestoneInput("Everything", 10_000);
     }
 
     function test_RevertWhen_MintFromNonCampaign() public {
@@ -48,7 +53,18 @@ contract SupporterNFTTest is Test {
     }
 
     function test_RevertWhen_CampaignOutsideFactoryMints() public {
-        Campaign rogue = new Campaign(address(this), nft, "Rogue", "", "", 1 ether, block.timestamp + 1 days);
+        Campaign.Config memory cfg = Campaign.Config({
+            creator: address(this),
+            nft: nft,
+            title: "Rogue",
+            description: "",
+            imageURI: "",
+            goal: 1 ether,
+            deadline: block.timestamp + 1 days,
+            votingPeriod: 1 days,
+            milestoneTimeout: 1 days
+        });
+        Campaign rogue = new Campaign(cfg, _oneMilestone());
         vm.deal(alice, 1 ether);
 
         vm.prank(alice);
