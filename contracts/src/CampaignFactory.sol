@@ -6,8 +6,8 @@ import {SupporterNFT} from "./SupporterNFT.sol";
 import {ICampaignFactory} from "./interfaces/ICampaignFactory.sol";
 
 /// @title CampaignFactory
-/// @notice Creează campanii (Factory pattern) și ține evidența lor. Deploy-ează la creare
-///         contractul SupporterNFT, comun tuturor campaniilor.
+/// @notice Creates campaigns (Factory pattern) and keeps track of them. On deployment it deploys
+///         the SupporterNFT contract, shared by all campaigns.
 contract CampaignFactory is ICampaignFactory {
     uint256 public constant MIN_DURATION = 1 minutes;
     uint256 public constant MAX_DURATION = 90 days;
@@ -28,10 +28,10 @@ contract CampaignFactory is ICampaignFactory {
         nft = new SupporterNFT();
     }
 
-    /// @notice Lansează o campanie nouă, cu `msg.sender` drept creator.
-    /// @param goal Ținta, în wei.
-    /// @param duration Durata, în secunde, între MIN_DURATION și MAX_DURATION.
-    /// @return Adresa noului contract Campaign.
+    /// @notice Launches a new campaign with `msg.sender` as the creator.
+    /// @param goal The funding goal, in wei.
+    /// @param duration The duration, in seconds, between MIN_DURATION and MAX_DURATION.
+    /// @return The address of the new Campaign contract.
     function createCampaign(
         string calldata title,
         string calldata description,
@@ -50,23 +50,23 @@ contract CampaignFactory is ICampaignFactory {
         isCampaign[campaign] = true;
         _campaignsByCreator[msg.sender].push(campaign);
 
-        // „Apelul extern” de dinainte e `new Campaign`, codul nostru, fără callback-uri.
+        // The preceding "external call" is `new Campaign`: our own code, with no callbacks.
         // forge-lint: disable-next-line(reentrancy-events)
         emit CampaignCreated(campaign, msg.sender, goal, deadline);
         return campaign;
     }
 
-    /// @notice Adresele tuturor campaniilor, în ordinea creării.
+    /// @notice Addresses of all campaigns, in creation order.
     function getCampaigns() external view returns (address[] memory) {
         return campaigns;
     }
 
-    /// @notice Campaniile lansate de `creator`.
+    /// @notice Campaigns launched by `creator`.
     function getCampaignsByCreator(address creator) external view returns (address[] memory) {
         return _campaignsByCreator[creator];
     }
 
-    /// @notice Numărul total de campanii.
+    /// @notice Total number of campaigns.
     function campaignCount() external view returns (uint256) {
         return campaigns.length;
     }

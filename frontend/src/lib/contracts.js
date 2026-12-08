@@ -19,11 +19,11 @@ export function nftContract(address, runner) {
   return new Contract(address, nftAbi, runner)
 }
 
-// Ordinea din `enum State` din Campaign.sol
+// Same order as `enum State` in Campaign.sol
 export const STATE = { Active: 0, Successful: 1, Failed: 2 }
 export const STATE_LABELS = ['Activă', 'Reușită', 'Eșuată']
 
-// `getSummary()` întoarce un Result ethers; îl transformăm într-un obiect simplu.
+// `getSummary()` returns an ethers Result; we turn it into a plain object.
 export function toCampaign(address, summary, timeLeft) {
   return {
     address,
@@ -37,7 +37,7 @@ export function toCampaign(address, summary, timeLeft) {
     backersCount: Number(summary.backersCount),
     withdrawn: summary.withdrawn,
     state: Number(summary.state),
-    // `timeLeft()` din contract, măsurat pe ceasul lanțului (contează pe anvil după evm_increaseTime)
+    // `timeLeft()` from the contract, measured on the chain's clock (matters on anvil after evm_increaseTime)
     timeLeft: Number(timeLeft),
     fetchedAt: Date.now(),
   }
@@ -51,12 +51,12 @@ export async function fetchCampaign(contract, blockTag = 'latest') {
   return toCampaign(await contract.getAddress(), summary, timeLeft)
 }
 
-// Procentul strâns, ca `progressPercent()` din contract, dar fără încă un apel RPC.
+// Percentage raised, like the contract's `progressPercent()`, but without another RPC call.
 export function progressPercent(campaign) {
   return campaign.goal > 0n ? Number((campaign.raised * 100n) / campaign.goal) : 0
 }
 
-// Pornește de la `timeLeft()` citit din contract și scade cu timpul trecut de la citire.
+// Starts from `timeLeft()` read from the contract and subtracts the time elapsed since the read.
 export function secondsLeft(campaign, now = Date.now()) {
   return Math.max(0, campaign.timeLeft - Math.floor((now - campaign.fetchedAt) / 1000))
 }

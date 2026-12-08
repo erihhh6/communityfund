@@ -4,7 +4,7 @@ const INTERFACES = [campaignInterface, factoryInterface, nftInterface]
 
 const stateLabel = (value) => STATE_LABELS[Number(value)]?.toLowerCase() ?? `starea ${value}`
 
-// Custom errors din contracte → mesaje pentru utilizator.
+// Custom errors from the contracts → user-facing messages.
 const MESSAGES = {
   NotCreator: () => 'Doar creatorul campaniei poate retrage banii.',
   WrongState: ([expected, actual]) =>
@@ -21,7 +21,7 @@ const MESSAGES = {
   ReentrancyGuardReentrantCall: () => 'Apel reentrant blocat de contract.',
 }
 
-// Datele de revert pot fi la niveluri diferite, după cum a trecut eroarea prin ethers și MetaMask.
+// Revert data can sit at different levels, depending on how the error passed through ethers and MetaMask.
 function findRevertData(err) {
   const candidates = [
     err?.data,
@@ -39,7 +39,7 @@ function parseRevert(data) {
       const parsed = iface.parseError(data)
       if (parsed) return parsed
     } catch {
-      // nu e o eroare din acest contract; încercăm următorul
+      // not an error from this contract; try the next one
     }
   }
   return null
@@ -49,7 +49,7 @@ export function isUserRejection(err) {
   return err?.code === 'ACTION_REJECTED' || err?.code === 4001 || err?.info?.error?.code === 4001
 }
 
-// Întoarce { kind: 'rejected' | 'revert' | 'error', name?, message }.
+// Returns { kind: 'rejected' | 'revert' | 'error', name?, message }.
 export function describeError(err) {
   if (isUserRejection(err)) return { kind: 'rejected', message: 'Ai respins tranzacția în MetaMask.' }
 

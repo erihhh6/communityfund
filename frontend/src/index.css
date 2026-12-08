@@ -116,7 +116,7 @@ code {
   border-top: 1px solid var(--border);
 }
 
-/* ---------- butoane ---------- */
+/* ---------- buttons ---------- */
 
 .btn {
   display: inline-flex;
@@ -528,7 +528,7 @@ code {
   margin-left: 0;
 }
 
-/* ---------- panouri și formulare ---------- */
+/* ---------- panels and forms ---------- */
 
 .panel {
   display: flex;
@@ -645,7 +645,7 @@ code {
   border-color: var(--primary);
 }
 
-/* ---------- tranzacții ---------- */
+/* ---------- transactions ---------- */
 
 .tx-action {
   display: flex;
@@ -766,7 +766,7 @@ p.gas {
   color: var(--danger);
 }
 
-/* ---------- detalii campanie ---------- */
+/* ---------- campaign details ---------- */
 
 .details {
   padding-top: 24px;
@@ -918,7 +918,7 @@ p.gas {
   text-align: right;
 }
 
-/* ---------- creare ---------- */
+/* ---------- create ---------- */
 
 .create h1 {
   margin: 32px 0 24px;
@@ -945,7 +945,7 @@ p.gas {
   font-size: 13px;
 }
 
-/* ---------- ecrane mici ---------- */
+/* ---------- small screens ---------- */
 
 @media (max-width: 860px) {
   .details__grid,

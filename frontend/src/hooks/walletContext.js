@@ -1,4 +1,4 @@
 import { createContext } from 'react'
 
-// Separat de WalletProvider.jsx, ca fișierele cu componente să exporte doar componente (fast refresh).
+// Kept separate from WalletProvider.jsx so component files export only components (fast refresh).
 export const WalletContext = createContext(null)

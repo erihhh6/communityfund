@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { describeError } from '../lib/errors'
 import { useWallet } from './useWallet'
 
-// gasLimit = estimare × 1.2: marjă pentru diferențele dintre estimare și execuția reală
+// gasLimit = estimate × 1.2: margin for differences between the estimate and actual execution
 const GAS_MARGIN_PERCENT = 120n
 const ESTIMATE_DEBOUNCE_MS = 400
 
@@ -12,7 +12,7 @@ function requestKey(request) {
   return [target, request.method ?? 'transfer', ...(request.args ?? []).map(String), String(request.value ?? '')].join('|')
 }
 
-// Apel de funcție → { to, data, value? }; transfer simplu → { to, value }.
+// Function call → { to, data, value? }; plain transfer → { to, value }.
 async function buildTx(request) {
   if (!request.contract) return { to: request.to, value: request.value }
   const overrides = request.value != null ? { value: request.value } : {}
@@ -20,12 +20,12 @@ async function buildTx(request) {
 }
 
 /**
- * Fluxul comun al tuturor tranzacțiilor: estimare → trimitere → confirmare → stări → erori.
+ * The shared flow for all transactions: estimate → send → confirm → states → errors.
  *
- * `request` descrie tranzacția și se schimbă odată cu formularul:
- *   - apel de funcție: { contract, method, args?, value? }
- *   - transfer simplu de ETH: { to, value }
- *   - null când formularul nu e valid (nu se estimează nimic)
+ * `request` describes the transaction and changes along with the form:
+ *   - function call: { contract, method, args?, value? }
+ *   - plain ETH transfer: { to, value }
+ *   - null when the form is invalid (nothing is estimated)
  *
  * status: idle → estimating → signing → pending → confirmed | failed | rejected
  */
@@ -40,7 +40,7 @@ export function useTransaction(request, { onConfirmed } = {}) {
 
   const ready = Boolean(request && account && !wrongNetwork)
 
-  // eth_estimateGas cu blockTag explicit: ethers nu-l trimite, iar pe anvil contează (vezi networks.js).
+  // eth_estimateGas with an explicit blockTag: ethers does not send it, and on anvil it matters (see networks.js).
   const estimateGas = useCallback(
     async (tx) => {
       const rpcTx = readProvider.getRpcTransaction({ ...tx, from: account })
@@ -49,9 +49,9 @@ export function useTransaction(request, { onConfirmed } = {}) {
     [readProvider, account, network],
   )
 
-  // ---- Analiza gas-ului, afișată înainte de confirmare ----
-  // Estimarea ține minte cererea pentru care a fost făcută. Cât timp se calculează una nouă,
-  // o afișăm pe cea veche, marcată ca neactualizată.
+  // ---- Gas analysis, shown before confirmation ----
+  // The estimate remembers the request it was made for. While a new one is being computed,
+  // we show the old one, marked as stale.
   const estimateKey = ready ? `${requestKey(request)}#${account}#${round}` : null
   const [estimateState, setEstimateState] = useState({ key: null, estimate: null, error: null })
   const fresh = estimateState.key === estimateKey
@@ -59,7 +59,7 @@ export function useTransaction(request, { onConfirmed } = {}) {
   const estimateError = fresh ? estimateState.error : null
   const estimating = Boolean(estimateKey) && !fresh
 
-  // Effect Event: citește ultima versiune a `request` fără să repornească efectul la fiecare randare.
+  // Effect Event: reads the latest `request` without restarting the effect on every render.
   const runEstimate = useEffectEvent(async (key, isCancelled) => {
     try {
       const tx = await buildTx(request)
@@ -77,7 +77,7 @@ export function useTransaction(request, { onConfirmed } = {}) {
   useEffect(() => {
     if (!estimateKey) return
     let cancelled = false
-    // debounce: nu estimăm la fiecare tastă
+    // debounce: do not estimate on every keystroke
     const timer = setTimeout(() => runEstimate(estimateKey, () => cancelled), ESTIMATE_DEBOUNCE_MS)
     return () => {
       cancelled = true
@@ -85,7 +85,7 @@ export function useTransaction(request, { onConfirmed } = {}) {
     }
   }, [estimateKey])
 
-  // ---- Trimiterea ----
+  // ---- Sending ----
   const send = useCallback(async () => {
     if (!ready) return null
     setError(null)
@@ -93,8 +93,8 @@ export function useTransaction(request, { onConfirmed } = {}) {
     setReceipt(null)
 
     try {
-      // Estimare proaspătă chiar înainte de trimitere: dacă tranzacția ar da revert,
-      // o oprim aici și utilizatorul nu plătește gas degeaba.
+      // Fresh estimate right before sending: if the transaction would revert,
+      // we stop it here and the user does not pay gas for nothing.
       setStatus('estimating')
       const tx = await buildTx(request)
       const gas = await estimateGas(tx)
@@ -105,7 +105,7 @@ export function useTransaction(request, { onConfirmed } = {}) {
 
       setHash(response.hash)
       setStatus('pending')
-      // Așteptăm prin provider-ul de citire: MetaMask verifică blocurile noi mai rar.
+      // Wait via the read provider: MetaMask checks for new blocks less often.
       const mined = await readProvider.waitForTransaction(response.hash)
       setReceipt(mined)
 

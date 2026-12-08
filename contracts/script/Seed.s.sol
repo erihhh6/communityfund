@@ -5,27 +5,27 @@ import {Script, console} from "forge-std/Script.sol";
 import {Campaign} from "../src/Campaign.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
 
-/// @notice Campanii demo pe anvil: una cu ținta atinsă, una activă și una de 2 minute care va eșua.
-/// @dev Rulează după Deploy.s.sol: forge script script/Seed.s.sol --rpc-url anvil --broadcast --private-key $ANVIL_KEY
-///      Adresa factory-ului se citește din broadcast/Deploy.s.sol/<chainId>/run-latest.json
-///      sau din variabila de mediu FACTORY.
+/// @notice Demo campaigns on anvil: one with its goal met, one active, and a 2-minute one that will fail.
+/// @dev Run after Deploy.s.sol: forge script script/Seed.s.sol --rpc-url anvil --broadcast --private-key $ANVIL_KEY
+///      The factory address is read from broadcast/Deploy.s.sol/<chainId>/run-latest.json
+///      or from the FACTORY environment variable.
 contract Seed is Script {
     string internal constant ANVIL_MNEMONIC = "test test test test test test test test test test test junk";
 
-    // Imaginile campaniilor, urcate pe IPFS prin Pinata. Contractul păstrează doar `ipfs://<CID>`;
-    // CID-ul e hash-ul conținutului, deci imaginea nu poate fi înlocuită fără să se schimbe link-ul.
+    // Campaign images, uploaded to IPFS via Pinata. The contract stores only `ipfs://<CID>`;
+    // the CID is the content hash, so the image cannot be replaced without changing the link.
     string internal constant IMG_LIBRARY = "ipfs://bafkreiadyf64xjv2cenjh3ygqe674722ttirzic22gpqdiv3sn53ike5u4";
     string internal constant IMG_GARDEN = "ipfs://bafkreifkl6nc2zlb7cykw2iydfk7rbn2fvloanwslydjoirrtovp3bv7ri";
     string internal constant IMG_CONCERT = "ipfs://bafkreif3iodpjqcg6nkgtfujv5ag756gjvhue4tflvruvyxc7xmgers6ne";
 
     function run() external {
-        require(block.chainid == 31337, "Seed.s.sol ruleaza doar pe anvil (31337)");
+        require(block.chainid == 31337, "Seed.s.sol only runs on anvil (31337)");
 
         CampaignFactory factory = CampaignFactory(_factoryAddress());
         uint256 backer1 = vm.deriveKey(ANVIL_MNEMONIC, 1);
         uint256 backer2 = vm.deriveKey(ANVIL_MNEMONIC, 2);
 
-        // Contul 0 (cheia din --private-key) e creatorul tuturor campaniilor.
+        // Account 0 (the --private-key key) is the creator of all campaigns.
         vm.startBroadcast();
         address funded = factory.createCampaign(
             unicode"Bibliotecă pentru școala din sat",
@@ -57,9 +57,9 @@ contract Seed is Script {
         _donate(backer2, failing, 0.3 ether);
 
         console.log("Factory:          ", address(factory));
-        console.log("Tinta atinsa:     ", funded);
-        console.log("Activa:           ", active);
-        console.log("Esueaza in 2 min: ", failing);
+        console.log("Goal reached:     ", funded);
+        console.log("Active:           ", active);
+        console.log("Fails in 2 min:   ", failing);
     }
 
     function _donate(uint256 privateKey, address campaign, uint256 amount) internal {

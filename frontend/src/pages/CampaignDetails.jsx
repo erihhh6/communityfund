@@ -19,7 +19,7 @@ function DonatePanel({ campaign, contract, onDone }) {
   const [amount, setAmount] = useState('0.1')
   const value = parseEth(amount)
 
-  // Două feluri de a trimite ETH: apel de funcție și transfer simplu către adresa contractului.
+  // Two ways to send ETH: a function call and a plain transfer to the contract's address.
   const donate = useTransaction(value ? { contract, method: 'contribute', value } : null, { onConfirmed: onDone })
   const transfer = useTransaction(value ? { to: campaign.address, value } : null, { onConfirmed: onDone })
 
@@ -95,7 +95,7 @@ export default function CampaignDetails() {
   const canWithdraw = isCreator && goalReached && !campaign.withdrawn
   const canRefund = campaign?.state === STATE.Failed && myContribution > 0n
 
-  // La nivelul paginii, ca statusul să rămână vizibil și după ce butonul nu mai e valabil.
+  // At page level, so the status stays visible even after the button no longer applies.
   const withdrawTx = useTransaction(canWithdraw ? { contract, method: 'withdraw' } : null, { onConfirmed: refresh })
   const refundTx = useTransaction(canRefund ? { contract, method: 'refund' } : null, { onConfirmed: refresh })
 

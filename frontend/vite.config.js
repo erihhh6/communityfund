@@ -5,8 +5,8 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   build: {
-    // Bundle-ul are ~560 kB, din care ethers v6 e cea mai mare parte. Aplicația rulează local,
-    // deci un singur fișier JS e în regulă; limita implicită de 500 kB ar da warning la fiecare build.
+    // The bundle is ~560 kB, most of it ethers v6. The app runs locally, so a single JS file
+    // is fine; the default 500 kB limit would emit a warning on every build.
     chunkSizeWarningLimit: 700,
   },
 })

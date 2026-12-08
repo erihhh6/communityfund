@@ -6,15 +6,15 @@ import {ICampaignFactory} from "./interfaces/ICampaignFactory.sol";
 import {ISupporterNFT} from "./interfaces/ISupporterNFT.sol";
 
 /// @title SupporterNFT
-/// @notice NFT ERC-721 primit automat de fiecare donator la prima donație într-o campanie.
-/// @dev Deploy-at de CampaignFactory în constructor. Doar campaniile create de factory pot mint-a.
+/// @notice ERC-721 NFT minted automatically to each backer on their first contribution to a campaign.
+/// @dev Deployed by CampaignFactory in its constructor. Only campaigns created by the factory can mint.
 contract SupporterNFT is ERC721, ISupporterNFT {
-    /// @notice Factory-ul care a creat acest contract și care știe ce campanii sunt legitime.
+    /// @notice The factory that created this contract and knows which campaigns are legitimate.
     address public immutable factory;
 
     uint256 private _nextTokenId;
 
-    /// @notice Campania la care a donat deținătorul fiecărui token.
+    /// @notice The campaign the holder of each token contributed to.
     mapping(uint256 tokenId => address campaign) public campaignOf;
 
     error NotCampaign(address caller);
@@ -28,9 +28,9 @@ contract SupporterNFT is ERC721, ISupporterNFT {
         factory = msg.sender;
     }
 
-    /// @notice Mint-ează un NFT pentru `to`, legat de campania care apelează.
-    /// @dev `_mint`, nu `_safeMint`: fără callback către donator în mijlocul donației,
-    ///      iar donațiile venite din contracte fără `onERC721Received` nu sunt respinse.
+    /// @notice Mints an NFT to `to`, linked to the calling campaign.
+    /// @dev `_mint`, not `_safeMint`: no callback to the backer in the middle of a contribution,
+    ///      and contributions from contracts without `onERC721Received` are not rejected.
     function mint(address to) external onlyCampaign returns (uint256 tokenId) {
         tokenId = ++_nextTokenId;
         campaignOf[tokenId] = msg.sender;

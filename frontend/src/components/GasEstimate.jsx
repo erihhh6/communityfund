@@ -1,6 +1,6 @@
 import { formatEth, formatGwei } from '../lib/format'
 
-/** Analiza gas-ului, afișată înainte ca utilizatorul să confirme tranzacția. */
+/** Gas analysis, shown before the user confirms the transaction. */
 export default function GasEstimate({ tx }) {
   const { estimate, estimating, estimateError } = tx
 

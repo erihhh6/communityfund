@@ -8,7 +8,7 @@ import {CampaignFactory} from "../src/CampaignFactory.sol";
 import {SupporterNFT} from "../src/SupporterNFT.sol";
 import {CrowdfundMath} from "../src/libraries/CrowdfundMath.sol";
 
-/// @dev Donează, apoi, când primește refund-ul, încearcă să mai ceară o dată din `receive`.
+/// @dev Contributes, then, when it receives the refund, tries to claim again from `receive`.
 contract RefundAttacker {
     Campaign public immutable campaign;
     bool public reentered;
@@ -35,7 +35,7 @@ contract RefundAttacker {
     }
 }
 
-/// @dev Contract fără `receive`: orice ETH trimis spre el eșuează.
+/// @dev Contract without `receive`: any ETH sent to it fails.
 contract RejectEther {}
 
 contract CampaignTest is Test {

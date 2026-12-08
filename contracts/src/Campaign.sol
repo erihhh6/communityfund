@@ -6,8 +6,8 @@ import {ISupporterNFT} from "./interfaces/ISupporterNFT.sol";
 import {CrowdfundMath} from "./libraries/CrowdfundMath.sol";
 
 /// @title Campaign
-/// @notice O campanie de crowdfunding. Primește donații până la termen. Dacă ținta e atinsă,
-///         creatorul retrage banii; altfel, fiecare donator își cere singur banii înapoi
+/// @notice A crowdfunding campaign. Accepts contributions until the deadline. If the goal is met,
+///         the creator withdraws the funds; otherwise, each backer claims their own refund
 ///         (withdrawal pattern).
 contract Campaign is ReentrancyGuard {
     enum State {
@@ -68,8 +68,8 @@ contract Campaign is ReentrancyGuard {
         _;
     }
 
-    /// @dev Apelat de CampaignFactory, care validează parametrii. `factory` devine `msg.sender`.
-    ///      `creator_` e `msg.sender`-ul din factory, deci nu poate fi adresa zero.
+    /// @dev Called by CampaignFactory, which validates the parameters. `factory` is set to `msg.sender`.
+    ///      `creator_` is the factory's `msg.sender`, so it cannot be the zero address.
     // forge-lint: disable-next-item(missing-zero-check)
     constructor(
         address creator_,
@@ -90,17 +90,17 @@ contract Campaign is ReentrancyGuard {
         deadline = deadline_;
     }
 
-    /// @notice Donează ETH campaniei. La prima donație primești un NFT Supporter.
+    /// @notice Contribute ETH to the campaign. Your first contribution mints you a Supporter NFT.
     function contribute() external payable inState(State.Active) {
         _contribute(msg.sender, msg.value);
     }
 
-    /// @notice ETH trimis direct la adresa campaniei contează ca donație.
+    /// @notice ETH sent directly to the campaign address counts as a contribution.
     receive() external payable inState(State.Active) {
         _contribute(msg.sender, msg.value);
     }
 
-    /// @notice Creatorul retrage tot ETH-ul strâns. Permis oricând ținta e atinsă, o singură dată.
+    /// @notice The creator withdraws all raised ETH. Allowed any time once the goal is met, only once.
     function withdraw() external nonReentrant onlyCreator {
         if (withdrawn) revert AlreadyWithdrawn();
         if (raised < goal) revert GoalNotReached();
@@ -112,7 +112,7 @@ contract Campaign is ReentrancyGuard {
         _send(creator, amount);
     }
 
-    /// @notice Dacă campania a eșuat, donatorul își recuperează toată contribuția.
+    /// @notice If the campaign failed, the backer gets their full contribution back.
     function refund() external nonReentrant inState(State.Failed) {
         uint256 amount = contributions[msg.sender];
         if (amount == 0) revert NothingToRefund();
@@ -123,8 +123,8 @@ contract Campaign is ReentrancyGuard {
         _send(msg.sender, amount);
     }
 
-    /// @notice Starea curentă, calculată din timp, suma strânsă și retragere.
-    /// @dev Un validator poate muta `block.timestamp` cu câteva secunde; irelevant la durate de minimum 1 minut.
+    /// @notice Current state, derived from time, amount raised and withdrawal.
+    /// @dev A validator can shift `block.timestamp` by a few seconds; irrelevant with a 1-minute minimum duration.
     // forge-lint: disable-next-item(block-timestamp)
     function state() public view returns (State) {
         if (block.timestamp < deadline && !withdrawn) return State.Active;
@@ -132,17 +132,17 @@ contract Campaign is ReentrancyGuard {
         return State.Successful;
     }
 
-    /// @notice Procentul strâns din țintă. Poate depăși 100.
+    /// @notice Percentage of the goal raised. Can exceed 100.
     function progressPercent() external view returns (uint256) {
         return CrowdfundMath.percent(raised, goal);
     }
 
-    /// @notice Secundele rămase până la termen, 0 după expirare.
+    /// @notice Seconds left until the deadline, 0 once it has passed.
     function timeLeft() external view returns (uint256) {
         return CrowdfundMath.timeLeft(deadline, block.timestamp);
     }
 
-    /// @notice Toate datele campaniei într-un singur apel, pentru frontend.
+    /// @notice All campaign data in a single call, for the frontend.
     function getSummary() external view returns (Summary memory) {
         return Summary({
             creator: creator,
@@ -158,7 +158,7 @@ contract Campaign is ReentrancyGuard {
         });
     }
 
-    /// @dev Logica comună pentru `contribute` și `receive`.
+    /// @dev Shared logic for `contribute` and `receive`.
     function _contribute(address backer, uint256 amount) internal {
         if (amount == 0) revert ZeroAmount();
 
@@ -168,13 +168,13 @@ contract Campaign is ReentrancyGuard {
         if (firstContribution) backersCount++;
         emit Contributed(backer, amount, raised);
 
-        // Apelul extern vine ultimul (Checks-Effects-Interactions). ID-ul token-ului nu ne trebuie aici.
+        // The external call comes last (Checks-Effects-Interactions). The token ID is not needed here.
         // forge-lint: disable-next-line(unused-return)
         if (firstContribution) nft.mint(backer);
     }
 
-    /// @dev Singurul loc din care pleacă ETH. `call`, nu `transfer`/`send` (deprecate din 0.8.31).
-    ///      Destinatarul e doar creatorul (`withdraw`) sau un donator cu contribuție (`refund`).
+    /// @dev The only place ETH leaves the contract. Uses `call`, not `transfer`/`send` (deprecated since 0.8.31).
+    ///      The recipient is only the creator (`withdraw`) or a backer with a contribution (`refund`).
     function _send(address to, uint256 amount) private {
         // forge-lint: disable-next-line(arbitrary-send-eth)
         (bool ok,) = to.call{value: amount}("");

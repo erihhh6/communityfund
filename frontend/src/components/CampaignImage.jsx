@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { resolveImage } from '../lib/format'
 
-/** Imaginea campaniei (http(s):// sau ipfs://), cu un placeholder dacă lipsește sau nu se încarcă. */
+/** Campaign image (http(s):// or ipfs://), with a placeholder if it is missing or fails to load. */
 export default function CampaignImage({ uri, title, className = '' }) {
   const src = resolveImage(uri)
   const [failedSrc, setFailedSrc] = useState(null)

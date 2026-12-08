@@ -1,4 +1,4 @@
-// Rețelele suportate. O rețea e utilizabilă doar dacă există și deployments/<chainId>.json (npm run sync).
+// Supported networks. A network is usable only if deployments/<chainId>.json also exists (npm run sync).
 export const NETWORKS = {
   31337: {
     chainId: 31337,
@@ -6,11 +6,11 @@ export const NETWORKS = {
     name: 'Anvil (local)',
     rpcUrl: import.meta.env.VITE_ANVIL_RPC_URL || 'http://127.0.0.1:8545',
     explorer: null,
-    // anvil minează un bloc la fiecare tranzacție, deci merită verificat des
+    // anvil mines a block on every transaction, so it is worth polling often
     pollingInterval: 1000,
-    // Pe anvil, fără tranzacții nu apar blocuri noi, iar `latest` rămâne cu ora ultimului bloc:
-    // o campanie expirată ar apărea încă activă și estimarea pentru refund ar da revert.
-    // `pending` folosește ora curentă, exact ca blocul în care va intra tranzacția.
+    // On anvil, no transactions means no new blocks, and `latest` keeps the time of the last block:
+    // an expired campaign would still look active and the refund estimate would revert.
+    // `pending` uses the current time, just like the block the transaction will land in.
     blockTag: 'pending',
   },
   11155111: {
@@ -20,12 +20,12 @@ export const NETWORKS = {
     rpcUrl: import.meta.env.VITE_SEPOLIA_RPC_URL || 'https://ethereum-sepolia-rpc.publicnode.com',
     explorer: 'https://sepolia.etherscan.io',
     pollingInterval: 4000,
-    // pe Sepolia apare un bloc la ~12 s, deci `latest` e suficient de proaspăt
+    // Sepolia produces a block every ~12 s, so `latest` is fresh enough
     blockTag: 'latest',
   },
 }
 
-// Rețeaua citită când portofelul lipsește sau e pe o rețea nesuportată.
+// Network to read from when there is no wallet or it is on an unsupported network.
 export const DEFAULT_CHAIN_ID = Number(import.meta.env.VITE_DEFAULT_CHAIN_ID || 31337)
 
 const deploymentFiles = import.meta.glob('./deployments/*.json', { eager: true, import: 'default' })

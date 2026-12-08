@@ -3,7 +3,7 @@ import { useWallet } from '../hooks/useWallet'
 
 const SUPPORTED = Object.values(NETWORKS).filter((network) => isSupportedChain(network.chainId))
 
-/** Avertismente de rețea: lipsește deploy-ul sau portofelul e pe altă rețea decât aplicația. */
+/** Network warnings: no deployment, or the wallet is on a different network than the app. */
 export default function NetworkBanner() {
   const { network, deployment, wrongNetwork, walletChainId, switchNetwork } = useWallet()
 

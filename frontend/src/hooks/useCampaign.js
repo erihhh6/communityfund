@@ -20,7 +20,7 @@ function toEntry(event) {
   }
 }
 
-// Cele mai noi primele; fără dubluri (un event poate veni și din istoric, și live).
+// Newest first; no duplicates (an event can arrive both from history and live).
 function mergeEntries(list, entries) {
   const byId = new Map(list.map((entry) => [entry.id, entry]))
   for (const entry of entries) byId.set(entry.id, entry)
@@ -28,8 +28,8 @@ function mergeEntries(list, entries) {
 }
 
 /**
- * O campanie, cu istoricul ei din events (queryFilter + live), contribuția contului conectat
- * și NFT-ul Supporter primit pentru ea.
+ * A campaign, with its event history (queryFilter + live), the connected account's contribution
+ * and the Supporter NFT received for it.
  */
 export function useCampaign(address) {
   const { account, readProvider } = useWallet()
@@ -38,8 +38,8 @@ export function useCampaign(address) {
   const valid = isAddress(address)
   const contract = useMemo(() => (valid ? campaignAt(address) : null), [valid, campaignAt, address])
 
-  // Fiecare bucată de stare ține minte pentru ce (rețea, campanie, cont) a fost citită.
-  // La schimbarea lor, valorile vechi nu mai sunt afișate, fără resetări explicite.
+  // Each piece of state remembers what (network, campaign, account) it was read for.
+  // When those change, stale values stop being shown, without explicit resets.
   const loadKey = valid && factory ? `${factory.target}/${address}` : null
   const accountKey = loadKey && account ? `${loadKey}/${account}` : null
 
@@ -66,7 +66,7 @@ export function useCampaign(address) {
     [accountKey, contract, account, blockTag],
   )
 
-  // NFT-ul meu pentru campania asta: token-urile mint-ate către mine, filtrate după campaignOf.
+  // My NFT for this campaign: tokens minted to me, filtered by campaignOf.
   const fetchNft = useCallback(async () => {
     const mints = await nft.queryFilter(nft.filters.Transfer(ZeroAddress, account), deployBlock)
     for (const mint of mints) {
@@ -90,7 +90,7 @@ export function useCampaign(address) {
     [refreshCampaign, refreshMine, refreshNft],
   )
 
-  // Data fiecărui event vine din blocul lui; cerem fiecare bloc o singură dată.
+  // Each event's date comes from its block; each block is fetched only once.
   const addTimestamps = useCallback(
     async (entries) => {
       const blocks = [...new Set(entries.map((entry) => entry.blockNumber))]
@@ -102,13 +102,13 @@ export function useCampaign(address) {
     [readProvider],
   )
 
-  // Încărcarea inițială: validare, date, istoric (queryFilter de la blocul de deploy).
+  // Initial load: validation, data, history (queryFilter from the deployment block).
   useEffect(() => {
     if (!loadKey) return
 
     let cancelled = false
     async function load() {
-      // Doar campaniile create prin factory: celelalte nu pot mint-a NFT-uri și nu le garantăm.
+      // Only campaigns created through the factory: others cannot mint NFTs and we do not vouch for them.
       if (!(await factory.isCampaign(address))) {
         throw new Error('Această adresă nu e o campanie creată de CampaignFactory pe rețeaua curentă.')
       }
@@ -150,7 +150,7 @@ export function useCampaign(address) {
     }
   }, [accountKey, nft, fetchNft])
 
-  // Observer: fiecare donație, retragere sau refund apare imediat în istoric și în sume.
+  // Observer: every contribution, withdrawal or refund shows up immediately in the history and totals.
   useEffect(() => {
     if (!loadKey) return
     const onEvent = async (...args) => {

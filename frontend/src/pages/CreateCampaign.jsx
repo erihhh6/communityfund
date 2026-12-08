@@ -14,7 +14,7 @@ const UNITS = {
   days: { label: 'zile', seconds: 86400 },
 }
 
-// Aceleași limite ca MIN_DURATION / MAX_DURATION din CampaignFactory.sol
+// Same limits as MIN_DURATION / MAX_DURATION in CampaignFactory.sol
 const MIN_DURATION = 60
 const MAX_DURATION = 90 * 86400
 
@@ -32,7 +32,7 @@ function validate(form) {
   return { errors, goal, duration }
 }
 
-// Adresa noii campanii vine din event-ul CampaignCreated din receipt.
+// The new campaign's address comes from the CampaignCreated event in the receipt.
 function createdCampaignAddress(receipt) {
   for (const log of receipt.logs) {
     const parsed = factoryInterface.parseLog(log)
@@ -70,7 +70,7 @@ export default function CreateCampaign() {
 
   const update = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }))
   const touch = (field) => () => setTouched((t) => ({ ...t, [field]: true }))
-  // Erorile apar după ce utilizatorul a scris în câmp sau l-a părăsit.
+  // Errors appear once the user has typed in the field or left it.
   const showError = (field) => (touched[field] || form[field] !== '') && errors[field]
 
   return (

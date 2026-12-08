@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { campaignContract, factoryContract, nftContract } from '../lib/contracts'
 import { useWallet } from './useWallet'
 
-/** Instanțele de contracte pentru rețeaua curentă, legate de provider-ul de citire. */
+/** Contract instances for the current network, bound to the read provider. */
 export function useContracts() {
   const { readProvider, deployment, network } = useWallet()
 
@@ -13,8 +13,8 @@ export function useContracts() {
 
   const campaignAt = useCallback((address) => campaignContract(address, readProvider), [readProvider])
 
-  // Adresa NFT-ului nu e în deployments/*.json: o aflăm de la factory.
-  // Ținem minte și factory-ul pentru care a fost citită, ca după o schimbare de rețea să nu folosim una veche.
+  // The NFT address is not in deployments/*.json: we get it from the factory.
+  // We also remember which factory it was read for, so a stale one is never used after a network switch.
   const [nftState, setNftState] = useState({ factory: null, contract: null })
   const nft = factory && nftState.factory === factory ? nftState.contract : null
 

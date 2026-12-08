@@ -2,7 +2,7 @@
 src = "src"
 out = "out"
 libs = ["lib"]
-# Seed.s.sol citește adresa factory-ului din ultimul deploy
+# Seed.s.sol reads the factory address from the latest deployment
 fs_permissions = [{ access = "read", path = "./broadcast" }]
 
 [fuzz]

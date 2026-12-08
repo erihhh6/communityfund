@@ -1,5 +1,5 @@
-// Copiază ABI-urile din contracts/out și adresa factory-ului din contracts/broadcast în src/config.
-// Rulează după `forge build` (ABI) și după fiecare deploy (adresă): npm run sync
+// Copies the ABIs from contracts/out and the factory address from contracts/broadcast into src/config.
+// Run after `forge build` (ABIs) and after every deployment (address): npm run sync
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,24 +18,24 @@ function readJson(path) {
 function writeJson(path, data) {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, JSON.stringify(data, null, 2) + '\n')
-  console.log('  scris', relative(frontendDir, path))
+  console.log('  wrote', relative(frontendDir, path))
 }
 
-console.log('ABI-uri:')
+console.log('ABIs:')
 for (const name of CONTRACTS) {
   const artifactPath = join(contractsDir, 'out', `${name}.sol`, `${name}.json`)
   if (!existsSync(artifactPath)) {
-    console.error(`Lipsește ${relative(frontendDir, artifactPath)}. Rulează întâi \`forge build\` în contracts/.`)
+    console.error(`Missing ${relative(frontendDir, artifactPath)}. Run \`forge build\` in contracts/ first.`)
     process.exit(1)
   }
   writeJson(join(configDir, 'abi', `${name}.json`), readJson(artifactPath).abi)
 }
 
-console.log('Deploy-uri:')
+console.log('Deployments:')
 const broadcastDir = join(contractsDir, 'broadcast', 'Deploy.s.sol')
 const chainIds = existsSync(broadcastDir) ? readdirSync(broadcastDir) : []
 if (chainIds.length === 0) {
-  console.warn('  niciun deploy găsit în contracts/broadcast/Deploy.s.sol/. Rulează Deploy.s.sol.')
+  console.warn('  no deployment found in contracts/broadcast/Deploy.s.sol/. Run Deploy.s.sol.')
 }
 for (const chainId of chainIds) {
   const runPath = join(broadcastDir, chainId, 'run-latest.json')
@@ -46,7 +46,7 @@ for (const chainId of chainIds) {
     (t) => t.contractName === 'CampaignFactory' && t.transactionType === 'CREATE',
   )
   if (!tx) {
-    console.warn(`  ${chainId}: nu există o creare de CampaignFactory în run-latest.json`)
+    console.warn(`  ${chainId}: no CampaignFactory creation in run-latest.json`)
     continue
   }
   const receipt = run.receipts.find((r) => r.transactionHash === tx.hash)
@@ -54,9 +54,9 @@ for (const chainId of chainIds) {
   writeJson(join(configDir, 'deployments', `${chainId}.json`), {
     chainId: Number(chainId),
     factory: getAddress(tx.contractAddress),
-    // blocul de deploy: de aici încep căutările de events (queryFilter)
+    // deployment block: event queries (queryFilter) start from here
     blockNumber: receipt ? Number(receipt.blockNumber) : 0,
-    // Foundry scrie timestamp-ul în milisecunde
+    // Foundry writes the timestamp in milliseconds
     deployedAt: new Date(run.timestamp).toISOString(),
   })
 }

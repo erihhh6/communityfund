@@ -1,6 +1,6 @@
 import { formatEther, formatUnits, parseEther } from 'ethers'
 
-// „0,5” sau „0.5” → wei; null dacă textul nu e o sumă pozitivă.
+// "0,5" or "0.5" → wei; null if the text is not a positive amount.
 export function parseEth(text) {
   try {
     const wei = parseEther(String(text).trim().replace(',', '.'))
@@ -24,7 +24,7 @@ export function formatGwei(wei) {
   return Number(formatUnits(wei ?? 0n, 'gwei')).toLocaleString('ro-RO', { maximumFractionDigits: 3 })
 }
 
-// 1 donator, 2 donatori, 20 de donatori (în română, „de” apare de la 20 în sus)
+// 1 donator, 2 donatori, 20 de donatori (in Romanian, "de" is used from 20 upwards)
 export function pluralRo(count, one, many) {
   if (count === 1) return `1 ${one}`
   const rest = count % 100
@@ -53,7 +53,7 @@ export function formatDate(timestampSeconds) {
 
 const IPFS_GATEWAY = import.meta.env.VITE_IPFS_GATEWAY || 'https://ipfs.io'
 
-// ipfs://<CID>[/cale] → URL de gateway; restul URL-urilor rămân neschimbate.
+// ipfs://<CID>[/path] → gateway URL; all other URLs are left unchanged.
 export function resolveImage(uri) {
   if (!uri) return null
   if (uri.startsWith('ipfs://')) return `${IPFS_GATEWAY}/ipfs/${uri.slice('ipfs://'.length).replace(/^ipfs\//, '')}`

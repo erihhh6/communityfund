@@ -2,7 +2,7 @@ import { explorerLink } from '../config/networks'
 import { useWallet } from '../hooks/useWallet'
 import { shortAddress } from '../lib/format'
 
-/** Adresă (sau hash de tranzacție) scurtată, cu link spre explorer pe rețelele care au unul. */
+/** Shortened address (or transaction hash), linked to the block explorer on networks that have one. */
 export default function Address({ value, type = 'address' }) {
   const { chainId } = useWallet()
   const href = explorerLink(chainId, type, value)

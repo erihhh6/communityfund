@@ -1,9 +1,9 @@
 import GasEstimate from './GasEstimate'
 import TxStatus from './TxStatus'
 
-/** Butonul unei tranzacții, cu estimarea gas-ului dedesubt și starea tranzacției după trimitere. */
+/** A transaction button, with the gas estimate below it and the transaction status after sending. */
 export default function TxAction({ tx, label, variant = 'primary', description }) {
-  // După confirmare, cererea poate dispărea (ex. banii au fost retrași): rămâne doar statusul.
+  // After confirmation the request may disappear (e.g. funds were withdrawn): only the status remains.
   const finished = tx.status === 'confirmed' && !tx.ready
 
   return (

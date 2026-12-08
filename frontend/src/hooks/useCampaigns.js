@@ -4,26 +4,26 @@ import { campaignInterface, fetchCampaign, sameAddress } from '../lib/contracts'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
-// Orice donație, retragere sau refund, din oricare campanie.
+// Any contribution, withdrawal or refund, from any campaign.
 const ACTIVITY_FILTER = {
   topics: [
     ['Contributed', 'Withdrawn', 'Refunded'].map((name) => campaignInterface.getEvent(name).topicHash),
   ],
 }
 
-/** Toate campaniile din factory, cele mai noi primele, actualizate live din events. */
+/** All campaigns from the factory, newest first, updated live from events. */
 export function useCampaigns() {
   const { readProvider } = useWallet()
   const { factory, campaignAt, blockTag } = useContracts()
 
-  // Datele țin minte factory-ul din care au fost citite: la schimbarea rețelei, lista veche dispare.
+  // The data remembers which factory it was read from: on a network switch, the old list disappears.
   const [data, setData] = useState({ factory: null, campaigns: [], error: null })
   const loaded = data.factory === factory
   const campaigns = loaded ? data.campaigns : []
   const error = loaded ? data.error : null
   const loading = Boolean(factory) && !loaded
 
-  // Recitește o campanie. `add`: o adaugă dacă nu e în listă (campanie nou creată).
+  // Reloads a campaign. `add`: adds it if it is not in the list (newly created campaign).
   const reload = useCallback(
     async (address, { add = false } = {}) => {
       const fresh = await fetchCampaign(campaignAt(address), blockTag)
@@ -48,10 +48,10 @@ export function useCampaigns() {
       .then((list) => !cancelled && setData({ factory, campaigns: list.reverse(), error: null }))
       .catch((err) => !cancelled && setData({ factory, campaigns: [], error: describeError(err).message }))
 
-    // Observer: campaniile noi apar fără refresh...
+    // Observer: new campaigns appear without a refresh...
     const onCreated = (campaign) => reload(campaign, { add: true }).catch(() => {})
     factory.on('CampaignCreated', onCreated)
-    // ...iar donațiile, retragerile și refund-urile actualizează cardul campaniei respective.
+    // ...and contributions, withdrawals and refunds update that campaign's card.
     const onActivity = (log) => reload(log.address).catch(() => {})
     readProvider.on(ACTIVITY_FILTER, onActivity)
 

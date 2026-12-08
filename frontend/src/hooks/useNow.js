@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-/** Ora curentă (ms), actualizată la fiecare `intervalMs`. Pentru numărători inverse. */
+/** Current time (ms), updated every `intervalMs`. For countdowns. */
 export function useNow(intervalMs = 1000) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {

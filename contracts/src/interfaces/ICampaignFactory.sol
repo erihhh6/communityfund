@@ -2,8 +2,8 @@
 pragma solidity ^0.8.31;
 
 /// @title ICampaignFactory
-/// @notice Ce are nevoie SupporterNFT să știe despre factory: dacă o adresă e o campanie legitimă.
+/// @notice What SupporterNFT needs to know about the factory: whether an address is a legitimate campaign.
 interface ICampaignFactory {
-    /// @notice True dacă `campaign` a fost creată de acest factory.
+    /// @notice True if `campaign` was created by this factory.
     function isCampaign(address campaign) external view returns (bool);
 }

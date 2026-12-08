@@ -3,7 +3,7 @@ import Address from './Address'
 
 const STEPS = ['Semnare', 'În așteptare', 'Confirmată']
 
-// Pasul curent: 0 = semnare, 1 = minare, 2 = confirmare, 3 = gata.
+// Current step: 0 = signing, 1 = mining, 2 = confirming, 3 = done.
 function currentStep({ status, hash, receipt }) {
   if (status === 'confirmed') return 3
   if (receipt) return 2
@@ -11,7 +11,7 @@ function currentStep({ status, hash, receipt }) {
   return 0
 }
 
-/** Starea unei tranzacții: semnare → pending (hash) → confirmată (bloc, gas) / eșuată / respinsă. */
+/** Transaction status: signing → pending (hash) → confirmed (block, gas) / failed / rejected. */
 export default function TxStatus({ tx }) {
   const { status, hash, receipt, error } = tx
   if (status === 'idle') return null

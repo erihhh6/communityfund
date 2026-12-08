@@ -14,6 +14,6 @@ frontend/dist/
 # anvil
 anvil-state.json
 
-# materialele cursului
+# course materials
 *.pdf
 *:Zone.Identifier

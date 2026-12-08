@@ -5,13 +5,13 @@ import { WalletContext } from '../hooks/walletContext'
 import { isUserRejection } from '../lib/errors'
 
 const ethereum = window.ethereum
-// Semnarea trece prin MetaMask. Cu rețeaua 'any', ethers acceptă schimbarea rețelei din
-// MetaMask fără să arunce „network changed”.
+// Signing goes through MetaMask. With network 'any', ethers accepts network switches in
+// MetaMask without throwing "network changed".
 const browserProvider = ethereum ? new BrowserProvider(ethereum, 'any') : null
 
-// Pollerul de events din ethers 6 poate cere eth_getLogs cu fromBlock > toBlock când un bloc
-// nou apare exact cât pornește un listener. Anvil respinge intervalul („invalid block range”),
-// așa că îl tratăm ca „niciun log”.
+// The ethers 6 event poller can request eth_getLogs with fromBlock > toBlock when a new block
+// arrives just as a listener starts. Anvil rejects the range ("invalid block range"),
+// so we treat it as "no logs".
 class ReadProvider extends JsonRpcProvider {
   async getLogs(filter) {
     const { fromBlock, toBlock } = filter
@@ -30,14 +30,14 @@ export default function WalletProvider({ children }) {
   const [connecting, setConnecting] = useState(false)
   const [walletError, setWalletError] = useState(null)
 
-  // Citim din rețeaua portofelului dacă are deploy; altfel din rețeaua implicită.
+  // Read from the wallet's network if it has a deployment; otherwise from the default network.
   const chainId = isSupportedChain(walletChainId) ? walletChainId : DEFAULT_CHAIN_ID
   const network = NETWORKS[chainId]
   const deployment = DEPLOYMENTS[chainId] ?? null
   const wrongNetwork = Boolean(account) && walletChainId !== chainId
 
-  // Citirile și events merg direct la nodul rețelei: mai repede decât prin MetaMask
-  // și funcționează și fără portofel conectat.
+  // Reads and events go straight to the network node: faster than through MetaMask
+  // and they also work without a connected wallet.
   const readProvider = useMemo(
     () =>
       new ReadProvider(network.rpcUrl, chainId, {
@@ -51,7 +51,7 @@ export default function WalletProvider({ children }) {
   useEffect(() => {
     if (!ethereum) return
 
-    // eth_accounts nu deschide MetaMask: vedem doar dacă site-ul era deja conectat.
+    // eth_accounts does not open MetaMask: it only tells us whether the site was already connected.
     ethereum.request({ method: 'eth_accounts' }).then((accounts) => setAccount(firstAccount(accounts))).catch(() => {})
     ethereum.request({ method: 'eth_chainId' }).then((hex) => setWalletChainId(Number(hex))).catch(() => {})
 
@@ -65,8 +65,8 @@ export default function WalletProvider({ children }) {
     }
   }, [])
 
-  // Balance-ul ține minte pentru ce cont și rețea a fost citit, ca să nu afișăm unul vechi.
-  // Pe rețeaua greșită arătăm balance-ul din rețeaua pe care e portofelul.
+  // The balance remembers which account and network it was read for, so we never show a stale one.
+  // On the wrong network we show the balance on the wallet's network.
   const balanceKey = account ? `${account}@${wrongNetwork ? walletChainId : chainId}` : null
   const [balanceState, setBalanceState] = useState({ key: null, value: null })
   const balance = balanceState.key === balanceKey ? balanceState.value : null
@@ -76,12 +76,12 @@ export default function WalletProvider({ children }) {
     return { key: balanceKey, value: await provider.getBalance(account).catch(() => null) }
   }, [balanceKey, wrongNetwork, readProvider, account])
 
-  // Apelat după fiecare tranzacție (useTransaction).
+  // Called after every transaction (useTransaction).
   const refreshBalance = useCallback(() => {
     if (balanceKey) fetchBalance().then(setBalanceState)
   }, [balanceKey, fetchBalance])
 
-  // ...și la fiecare bloc nou.
+  // ...and on every new block.
   useEffect(() => {
     if (!balanceKey) return
     let ignore = false
@@ -99,7 +99,7 @@ export default function WalletProvider({ children }) {
     setConnecting(true)
     setWalletError(null)
     try {
-      // getSigner() cere eth_requestAccounts: MetaMask întreabă utilizatorul.
+      // getSigner() calls eth_requestAccounts: MetaMask prompts the user.
       const signer = await browserProvider.getSigner()
       setAccount(getAddress(signer.address))
     } catch (err) {
@@ -116,7 +116,7 @@ export default function WalletProvider({ children }) {
       await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: target.hexChainId }] })
     } catch (err) {
       if (isUserRejection(err)) return
-      // 4902: MetaMask nu cunoaște rețeaua. O adăugăm; adăugarea o și selectează.
+      // 4902: MetaMask does not know the network. We add it; adding it also selects it.
       if (err.code !== 4902 && err.data?.originalError?.code !== 4902) {
         setWalletError(err.message)
         return
