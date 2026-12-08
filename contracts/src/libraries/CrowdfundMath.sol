@@ -4,7 +4,7 @@ pragma solidity ^0.8.31;
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /// @title CrowdfundMath
-/// @notice Pure helpers used by campaigns: percentage raised, time left and milestone shares.
+/// @notice Pure helpers: percentage raised, time left, milestone shares and USD/ETH conversion.
 library CrowdfundMath {
     /// @notice 100% expressed in basis points.
     uint256 internal constant BPS = 10_000;
@@ -24,5 +24,17 @@ library CrowdfundMath {
     /// @notice `bps` basis points of `amount`, rounded down.
     function share(uint256 amount, uint256 bps) internal pure returns (uint256) {
         return Math.mulDiv(amount, bps, BPS);
+    }
+
+    /// @notice Convert an amount in USD cents to wei, at `price` USD per ETH with `decimals` decimals.
+    /// @dev wei = cents / 100 * 1e18 / (price / 10^decimals). Rounded up, so a USD goal is never
+    ///      undershot by rounding. `price` must be positive (checked by the caller).
+    function usdToWei(uint256 usdCents, uint256 price, uint8 decimals) internal pure returns (uint256) {
+        return Math.mulDiv(usdCents, 10 ** (16 + uint256(decimals)), price, Math.Rounding.Ceil);
+    }
+
+    /// @notice Convert wei to USD cents, at `price` USD per ETH with `decimals` decimals. Rounded down.
+    function weiToUsd(uint256 weiAmount, uint256 price, uint8 decimals) internal pure returns (uint256) {
+        return Math.mulDiv(weiAmount, price, 10 ** (16 + uint256(decimals)));
     }
 }

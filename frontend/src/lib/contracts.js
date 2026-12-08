@@ -52,6 +52,8 @@ export function toCampaign(address, summary, milestones, totalFunds, chainTime) 
     description: summary.description,
     imageURI: summary.imageURI,
     goal: summary.goal,
+    // Goal in USD cents, as entered at creation; 0n if it was set in ETH. `goal` (wei) stays the one that counts.
+    goalUsd: summary.goalUsd,
     raised: summary.raised,
     deadline: Number(summary.deadline),
     backersCount: Number(summary.backersCount),

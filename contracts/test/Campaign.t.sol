@@ -8,6 +8,7 @@ import {Campaign} from "../src/Campaign.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
 import {SupporterNFT} from "../src/SupporterNFT.sol";
 import {CrowdfundMath} from "../src/libraries/CrowdfundMath.sol";
+import {MockV3Aggregator} from "../src/mocks/MockV3Aggregator.sol";
 
 /// @dev Contributes, then, when it receives the refund, tries to claim again from `receive`.
 contract RefundAttacker {
@@ -80,7 +81,7 @@ contract CampaignTest is Test {
     uint256 internal deadline;
 
     function setUp() public {
-        factory = new CampaignFactory(VOTING, TIMEOUT);
+        factory = new CampaignFactory(VOTING, TIMEOUT, new MockV3Aggregator(8, 3000e8), 1 hours);
         nft = factory.nft();
         campaign = _create(creator, GOAL, _threeMilestones());
         deadline = block.timestamp + DURATION;
@@ -769,6 +770,7 @@ contract CampaignTest is Test {
         assertEq(s.description, "Descriere");
         assertEq(s.imageURI, "ipfs://cid");
         assertEq(s.goal, GOAL);
+        assertEq(s.goalUsd, 0);
         assertEq(s.raised, 1 ether);
         assertEq(s.deadline, deadline);
         assertEq(s.backersCount, 1);

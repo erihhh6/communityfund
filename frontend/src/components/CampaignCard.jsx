@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useCountdown } from '../hooks/useCountdown'
 import { useWallet } from '../hooks/useWallet'
 import { STATE, campaignPhase, progressPercent, sameAddress } from '../lib/contracts'
-import { formatEth, formatTimeLeft, pluralRo } from '../lib/format'
+import { formatEth, formatTimeLeft, formatUsd, pluralRo, weiToUsdCents } from '../lib/format'
 import CampaignImage from './CampaignImage'
 import ProgressBar from './ProgressBar'
 import StateBadge from './StateBadge'
@@ -16,7 +16,27 @@ function milestoneProgress(campaign) {
   return null
 }
 
-export default function CampaignCard({ campaign, onExpire }) {
+// Goal set in USD: shown as entered. Otherwise, the amounts at the current price (if there is one).
+function UsdLine({ campaign, ethPrice }) {
+  const raisedUsd = weiToUsdCents(campaign.raised, ethPrice)
+  if (campaign.goalUsd > 0n) {
+    return (
+      <p className="card__usd muted">
+        Țintă: {formatUsd(campaign.goalUsd)}
+        {raisedUsd != null && <> · strânși ≈ {formatUsd(raisedUsd, { approx: true })}</>}
+      </p>
+    )
+  }
+  if (raisedUsd == null) return null
+  return (
+    <p className="card__usd muted">
+      ≈ {formatUsd(raisedUsd, { approx: true })} / {formatUsd(weiToUsdCents(campaign.goal, ethPrice), { approx: true })}
+    </p>
+  )
+}
+
+/** `ethPrice` comes from the page (one useEthPrice for all the cards); null hides the USD values. */
+export default function CampaignCard({ campaign, ethPrice, onExpire }) {
   const { account } = useWallet()
   const percent = progressPercent(campaign)
   const phase = campaignPhase(campaign)
@@ -39,6 +59,7 @@ export default function CampaignCard({ campaign, onExpire }) {
           </span>
           <span className="muted">{percent}%</span>
         </div>
+        <UsdLine campaign={campaign} ethPrice={ethPrice} />
         <div className="card__meta muted">
           <span>
             {phase === 'funding' ? `⏱ ${formatTimeLeft(remaining)}` : milestoneProgress(campaign)}

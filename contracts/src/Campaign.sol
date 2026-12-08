@@ -31,6 +31,7 @@ contract Campaign is ReentrancyGuard {
         string description;
         string imageURI;
         uint256 goal;
+        uint256 goalUsd;
         uint256 deadline;
         uint256 votingPeriod;
         uint256 milestoneTimeout;
@@ -58,6 +59,7 @@ contract Campaign is ReentrancyGuard {
         string description;
         string imageURI;
         uint256 goal;
+        uint256 goalUsd;
         uint256 raised;
         uint256 deadline;
         uint256 backersCount;
@@ -74,6 +76,10 @@ contract Campaign is ReentrancyGuard {
     address public immutable factory;
     ISupporterNFT public immutable nft;
     uint256 public immutable goal;
+    /// @notice Goal in USD cents, as entered by the creator; 0 if the goal was set in ETH. For display
+    ///         only: it was converted to `goal` (wei) once, at creation, so the state rules never
+    ///         depend on later ETH prices.
+    uint256 public immutable goalUsd;
     uint256 public immutable deadline;
     uint256 public immutable votingPeriod;
     uint256 public immutable milestoneTimeout;
@@ -158,6 +164,7 @@ contract Campaign is ReentrancyGuard {
         description = cfg.description;
         imageURI = cfg.imageURI;
         goal = cfg.goal;
+        goalUsd = cfg.goalUsd;
         deadline = cfg.deadline;
         votingPeriod = cfg.votingPeriod;
         milestoneTimeout = cfg.milestoneTimeout;
@@ -339,6 +346,7 @@ contract Campaign is ReentrancyGuard {
             description: description,
             imageURI: imageURI,
             goal: goal,
+            goalUsd: goalUsd,
             raised: raised,
             deadline: deadline,
             backersCount: backersCount,

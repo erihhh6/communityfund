@@ -5,6 +5,9 @@ import {Test} from "forge-std/Test.sol";
 import {Campaign} from "../src/Campaign.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
 import {SupporterNFT} from "../src/SupporterNFT.sol";
+import {AggregatorV3Interface} from "../src/interfaces/AggregatorV3Interface.sol";
+import {CrowdfundMath} from "../src/libraries/CrowdfundMath.sol";
+import {MockV3Aggregator} from "../src/mocks/MockV3Aggregator.sol";
 
 contract CampaignFactoryTest is Test {
     CampaignFactory internal factory;
@@ -13,8 +16,21 @@ contract CampaignFactoryTest is Test {
     uint256 internal constant VOTING = 2 days;
     uint256 internal constant TIMEOUT = 10 days;
 
+    MockV3Aggregator internal feed;
+
+    uint256 internal constant MAX_AGE = 1 hours;
+    int256 internal constant PRICE = 3000e8; // 3000 USD per ETH, 8 decimals
+
     function setUp() public {
-        factory = new CampaignFactory(VOTING, TIMEOUT);
+        // Start at a realistic time, so "updatedAt = now - MAX_AGE - 1" does not underflow.
+        vm.warp(1_700_000_000);
+        feed = new MockV3Aggregator(8, PRICE);
+        factory = new CampaignFactory(VOTING, TIMEOUT, feed, MAX_AGE);
+    }
+
+    function _createUsd(uint256 goalUsd) internal returns (address) {
+        vm.prank(creator);
+        return factory.createCampaignUsd("Titlu", "", "", goalUsd, 7 days, _milestones(4000, 6000));
     }
 
     function _milestones(uint16 first, uint16 second) internal pure returns (Campaign.MilestoneInput[] memory list) {
@@ -44,9 +60,106 @@ contract CampaignFactoryTest is Test {
 
     function test_RevertWhen_ConstructorGetsZeroPeriod() public {
         vm.expectRevert(CampaignFactory.InvalidPeriod.selector);
-        new CampaignFactory(0, TIMEOUT);
+        new CampaignFactory(0, TIMEOUT, feed, MAX_AGE);
         vm.expectRevert(CampaignFactory.InvalidPeriod.selector);
-        new CampaignFactory(VOTING, 0);
+        new CampaignFactory(VOTING, 0, feed, MAX_AGE);
+        vm.expectRevert(CampaignFactory.InvalidPeriod.selector);
+        new CampaignFactory(VOTING, TIMEOUT, feed, 0);
+    }
+
+    function test_RevertWhen_ConstructorGetsNoPriceFeed() public {
+        vm.expectRevert(CampaignFactory.InvalidPriceFeed.selector);
+        new CampaignFactory(VOTING, TIMEOUT, AggregatorV3Interface(address(0)), MAX_AGE);
+    }
+
+    // ------------------------------------------------------------------ USD goals (Chainlink)
+
+    function test_Constructor_StoresPriceFeed() public view {
+        assertEq(address(factory.priceFeed()), address(feed));
+        assertEq(factory.maxPriceAge(), MAX_AGE);
+        (uint256 price, uint8 decimals) = factory.latestPrice();
+        assertEq(price, 3000e8);
+        assertEq(decimals, 8);
+    }
+
+    function test_CreateCampaignUsd_ConvertsGoalOnce() public {
+        // 15 000 USD at 3000 USD/ETH = 5 ETH
+        Campaign c = Campaign(payable(_createUsd(1_500_000)));
+        assertEq(c.goal(), 5 ether);
+        assertEq(c.goalUsd(), 1_500_000);
+        assertEq(c.getSummary().goalUsd, 1_500_000);
+
+        // A later price change does not move the goal: the rules stay in ETH.
+        feed.updateAnswer(1500e8);
+        assertEq(c.goal(), 5 ether);
+        assertEq(Campaign(payable(_createUsd(1_500_000))).goal(), 10 ether);
+    }
+
+    function test_CreateCampaignUsd_RoundsGoalUp() public {
+        // 1 cent at 3000 USD/ETH = 1e18 / 300 000 wei = 3 333 333 333 333.33... -> rounded up
+        assertEq(Campaign(payable(_createUsd(1))).goal(), 3_333_333_333_334);
+    }
+
+    function test_CreateCampaignUsd_EmitsEventWithWeiGoal() public {
+        address expected = vm.computeCreateAddress(address(factory), vm.getNonce(address(factory)));
+        vm.expectEmit(true, true, false, true, address(factory));
+        emit CampaignFactory.CampaignCreated(expected, creator, 1 ether, block.timestamp + 7 days);
+        _createUsd(300_000);
+    }
+
+    function test_RevertWhen_CreateCampaignUsdWithZeroGoal() public {
+        vm.expectRevert(CampaignFactory.InvalidGoal.selector);
+        _createUsd(0);
+    }
+
+    function test_RevertWhen_PriceIsNotPositive() public {
+        feed.updateAnswer(0);
+        vm.expectRevert(abi.encodeWithSelector(CampaignFactory.InvalidPrice.selector, int256(0)));
+        _createUsd(100);
+
+        feed.updateAnswer(-1);
+        vm.expectRevert(abi.encodeWithSelector(CampaignFactory.InvalidPrice.selector, int256(-1)));
+        factory.ethToUsd(1 ether);
+    }
+
+    function test_RevertWhen_PriceIsStale() public {
+        uint256 updatedAt = block.timestamp - MAX_AGE - 1;
+        feed.updateRoundData(PRICE, updatedAt);
+        vm.expectRevert(abi.encodeWithSelector(CampaignFactory.StalePrice.selector, updatedAt));
+        _createUsd(100);
+    }
+
+    function test_PriceExactlyMaxAgeOldIsAccepted() public {
+        feed.updateRoundData(PRICE, block.timestamp - MAX_AGE);
+        assertEq(Campaign(payable(_createUsd(300_000))).goal(), 1 ether);
+    }
+
+    function test_RevertWhen_PriceHasNoTimestamp() public {
+        vm.mockCall(
+            address(feed),
+            abi.encodeCall(AggregatorV3Interface.latestRoundData, ()),
+            abi.encode(uint80(1), PRICE, uint256(0), uint256(0), uint80(1))
+        );
+        vm.expectRevert(abi.encodeWithSelector(CampaignFactory.StalePrice.selector, uint256(0)));
+        factory.latestPrice();
+    }
+
+    function test_EthToUsd() public view {
+        assertEq(factory.ethToUsd(1 ether), 300_000); // 3000.00 USD
+        assertEq(factory.ethToUsd(0.5 ether), 150_000);
+        assertEq(factory.ethToUsd(0), 0);
+    }
+
+    function testFuzz_UsdRoundTrip(uint256 goalUsd, uint256 price) public {
+        goalUsd = bound(goalUsd, 1, 1e12); // up to 10 billion USD
+        price = bound(price, 1e8, 1e14); // 1 to 1 000 000 USD per ETH
+        // forge-lint: disable-next-line(unsafe-typecast)
+        feed.updateAnswer(int256(price));
+
+        uint256 goalWei = Campaign(payable(_createUsd(goalUsd))).goal();
+        // The goal is rounded up, so it is worth at least the USD amount, and at most 1 wei more.
+        assertGe(CrowdfundMath.weiToUsd(goalWei, price, 8), goalUsd);
+        assertLt(CrowdfundMath.weiToUsd(goalWei - 1, price, 8), goalUsd);
     }
 
     function test_CreateCampaign() public {

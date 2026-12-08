@@ -1,6 +1,7 @@
 import { STATE, milestoneStatus, trancheAmount } from '../lib/contracts'
 import { formatBps, formatEth, resolveLink } from '../lib/format'
 import Countdown from './Countdown'
+import UsdValue from './UsdValue'
 import VoteTally from './VoteTally'
 
 // Failed or cancelled: the remaining tranches will never be paid.
@@ -35,8 +36,8 @@ function Proof({ uri }) {
   )
 }
 
-/** The campaign's milestones: share, tranche, proof, vote and status of each. */
-export default function MilestoneTimeline({ campaign }) {
+/** The campaign's milestones: share, tranche, proof, vote and status of each. `ethPrice`: for the USD values. */
+export default function MilestoneTimeline({ campaign, ethPrice }) {
   return (
     <section className="milestones">
       <h2>Etape</h2>
@@ -58,6 +59,9 @@ export default function MilestoneTimeline({ campaign }) {
                 <p className="milestone__amount">
                   {status === 'paid' && <>Tranșă plătită: {formatEth(amount)} ETH</>}
                   {status !== 'paid' && (isClosed(campaign) ? 'Tranșa nu se mai plătește.' : <>Tranșă estimată: ~{formatEth(amount)} ETH</>)}
+                  {(status === 'paid' || !isClosed(campaign)) && (
+                    <UsdValue wei={amount} price={ethPrice} prefix=" (≈ " suffix=")" />
+                  )}
                   {i === 0 && <span className="muted"> · avans, fără vot, după atingerea țintei</span>}
                 </p>
                 {milestone.proofURI && <Proof uri={milestone.proofURI} />}

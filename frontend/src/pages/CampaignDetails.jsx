@@ -6,9 +6,11 @@ import MilestoneTimeline from '../components/MilestoneTimeline'
 import ProgressBar from '../components/ProgressBar'
 import StateBadge from '../components/StateBadge'
 import TxAction from '../components/TxAction'
+import UsdValue from '../components/UsdValue'
 import VoteTally from '../components/VoteTally'
 import { useCampaign } from '../hooks/useCampaign'
 import { useCountdown } from '../hooks/useCountdown'
+import { useEthPrice } from '../hooks/useEthPrice'
 import { useTransaction } from '../hooks/useTransaction'
 import { useWallet } from '../hooks/useWallet'
 import {
@@ -20,7 +22,16 @@ import {
   sameAddress,
   trancheAmount,
 } from '../lib/contracts'
-import { formatBps, formatDate, formatEth, formatTimeLeft, parseEth, resolveLink } from '../lib/format'
+import {
+  formatBps,
+  formatDate,
+  formatEth,
+  formatTimeLeft,
+  formatUsd,
+  parseEth,
+  resolveLink,
+  weiToUsdCents,
+} from '../lib/format'
 
 const HISTORY_LABELS = {
   Contributed: 'Donație',
@@ -31,7 +42,7 @@ const HISTORY_LABELS = {
 }
 const QUICK_AMOUNTS = ['0.01', '0.1', '0.5', '1']
 
-function DonatePanel({ campaign, contract, onDone }) {
+function DonatePanel({ campaign, contract, ethPrice, onDone }) {
   const [amount, setAmount] = useState('0.1')
   const value = parseEth(amount)
 
@@ -46,6 +57,9 @@ function DonatePanel({ campaign, contract, onDone }) {
         <span>Sumă (ETH)</span>
         <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
         {amount && !value && <small className="field__error">Introdu o sumă mai mare decât 0.</small>}
+        {value && ethPrice && (
+          <small className="muted">≈ {formatUsd(weiToUsdCents(value, ethPrice), { approx: true })} la prețul curent</small>
+        )}
       </label>
       <div className="chips">
         {QUICK_AMOUNTS.map((quick) => (
@@ -63,6 +77,45 @@ function DonatePanel({ campaign, contract, onDone }) {
         description="Trimite ETH direct la adresa campaniei (sendTransaction); contractul îl primește prin receive()."
       />
     </section>
+  )
+}
+
+/**
+ * Raised / goal. A goal set in USD is shown as entered, with the ETH goal it was converted to at creation
+ * (the one the contract checks). USD values of ETH amounts use the current oracle price.
+ */
+function AmountRaised({ campaign, ethPrice }) {
+  const raisedUsd = weiToUsdCents(campaign.raised, ethPrice)
+  if (campaign.goalUsd > 0n) {
+    return (
+      <div>
+        <p className="amount">
+          <strong>{formatEth(campaign.raised)} ETH</strong>
+          <span className="muted">
+            {' '}
+            strânși{raisedUsd != null && ` (≈ ${formatUsd(raisedUsd, { approx: true })})`}
+          </span>
+        </p>
+        <p className="amount-usd">
+          Țintă: <strong>{formatUsd(campaign.goalUsd)}</strong>{' '}
+          <span className="muted">(≈ {formatEth(campaign.goal)} ETH, fixat la creare)</span>
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <p className="amount">
+        <strong>{formatEth(campaign.raised)} ETH</strong>
+        <span className="muted"> strânși din {formatEth(campaign.goal)} ETH</span>
+      </p>
+      {raisedUsd != null && (
+        <p className="amount-usd muted">
+          ≈ {formatUsd(raisedUsd, { approx: true })} din ≈{' '}
+          {formatUsd(weiToUsdCents(campaign.goal, ethPrice), { approx: true })}, la prețul curent
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -203,6 +256,7 @@ export default function CampaignDetails() {
   const { campaign, contract, history, myContribution, myRefundable, myVote, myNftId, loading, error, refresh } =
     useCampaign(address)
   const [proofURI, setProofURI] = useState('')
+  const { price: ethPrice } = useEthPrice()
 
   const state = campaign?.state
   const phase = campaign ? campaignPhase(campaign) : null
@@ -301,16 +355,13 @@ export default function CampaignDetails() {
             </div>
           </dl>
 
-          <MilestoneTimeline campaign={campaign} />
+          <MilestoneTimeline campaign={campaign} ethPrice={ethPrice} />
           <History entries={history} account={account} />
         </article>
 
         <aside className="details__side">
           <section className="panel">
-            <p className="amount">
-              <strong>{formatEth(campaign.raised)} ETH</strong>
-              <span className="muted"> strânși din {formatEth(campaign.goal)} ETH</span>
-            </p>
+            <AmountRaised campaign={campaign} ethPrice={ethPrice} />
             <ProgressBar percent={percent} />
             <div className="stats">
               <div>
@@ -339,7 +390,10 @@ export default function CampaignDetails() {
               <dl className="facts facts--compact">
                 <div>
                   <dt>Contribuția mea</dt>
-                  <dd>{formatEth(myContribution)} ETH</dd>
+                  <dd>
+                    {formatEth(myContribution)} ETH{' '}
+                    {myContribution > 0n && <UsdValue wei={myContribution} price={ethPrice} />}
+                  </dd>
                 </div>
                 <div>
                   <dt>NFT Supporter</dt>
@@ -350,7 +404,7 @@ export default function CampaignDetails() {
           )}
 
           {account && !wrongNetwork && isFunding && (
-            <DonatePanel campaign={campaign} contract={contract} onDone={refresh} />
+            <DonatePanel campaign={campaign} contract={contract} ethPrice={ethPrice} onDone={refresh} />
           )}
 
           {account && phase === 'voting' && (isBacker || voteTxUsed) && (

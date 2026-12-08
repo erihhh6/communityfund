@@ -10,6 +10,42 @@ export function parseEth(text) {
   }
 }
 
+// "1500", "1 500", "1500,5" or "1500.50" (dollars) → USD cents; null if not a positive amount
+// with at most 2 decimals. Bigint all the way, so there is no float rounding.
+export function parseUsd(text) {
+  const normalized = String(text).replace(/\s/g, '').replace(',', '.')
+  if (!/^\d+(\.\d{0,2})?$/.test(normalized)) return null
+  const [whole, fraction = ''] = normalized.split('.')
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))
+  return cents > 0n ? cents : null
+}
+
+// ETH/USD price from the oracle, as returned by useEthPrice(): { price: bigint, decimals: number }.
+// Same math as CrowdfundMath.weiToUsd: cents = wei × price / 10^(16 + decimals), rounded down.
+export function weiToUsdCents(wei, ethPrice) {
+  if (wei == null || !ethPrice) return null
+  return (BigInt(wei) * ethPrice.price) / 10n ** BigInt(16 + ethPrice.decimals)
+}
+
+// Same math as CrowdfundMath.usdToWei (rounded up), to preview the goal createCampaignUsd will set.
+export function usdCentsToWei(cents, ethPrice) {
+  if (cents == null || !ethPrice) return null
+  const numerator = BigInt(cents) * 10n ** BigInt(16 + ethPrice.decimals)
+  return (numerator + ethPrice.price - 1n) / ethPrice.price
+}
+
+/**
+ * USD cents → "15.000 USD", "3000,50 USD" (Romanian number format, like formatEth).
+ * `approx`: for converted amounts, where cents are noise; from 100 USD up, rounded to whole dollars.
+ */
+export function formatUsd(cents, { approx = false } = {}) {
+  let value = BigInt(cents ?? 0n)
+  if (approx && value >= 10_000n) value = ((value + 50n) / 100n) * 100n
+  const dollars = (value / 100n).toLocaleString('ro-RO')
+  const rest = value % 100n
+  return rest === 0n ? `${dollars} USD` : `${dollars},${String(rest).padStart(2, '0')} USD`
+}
+
 export function shortAddress(address) {
   return address ? `${address.slice(0, 6)}…${address.slice(-4)}` : ''
 }

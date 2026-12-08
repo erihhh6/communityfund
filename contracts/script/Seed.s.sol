@@ -7,7 +7,7 @@ import {CampaignFactory} from "../src/CampaignFactory.sol";
 
 /// @notice Demo campaigns on anvil, one for each part of the milestone flow:
 ///         - in progress, with the vote on milestone 2 open;
-///         - still funding;
+///         - still funding, with its goal set in USD;
 ///         - in progress, with both backers voting "no", so it gets cancelled when the vote ends;
 ///         - a 2-minute campaign that will fail to reach its goal.
 /// @dev Run after Deploy.s.sol: forge script script/Seed.s.sol --rpc-url anvil --broadcast --private-key $ANVIL_KEY
@@ -22,9 +22,10 @@ contract Seed is Script {
     string internal constant IMG_LIBRARY = "ipfs://bafkreiadyf64xjv2cenjh3ygqe674722ttirzic22gpqdiv3sn53ike5u4";
     string internal constant IMG_GARDEN = "ipfs://bafkreifkl6nc2zlb7cykw2iydfk7rbn2fvloanwslydjoirrtovp3bv7ri";
     string internal constant IMG_CONCERT = "ipfs://bafkreif3iodpjqcg6nkgtfujv5ag756gjvhue4tflvruvyxc7xmgers6ne";
-    // Milestone proofs, also on IPFS.
-    string internal constant PROOF_LIBRARY = IMG_LIBRARY;
-    string internal constant PROOF_FESTIVAL = IMG_CONCERT;
+    string internal constant IMG_FESTIVAL = "ipfs://bafkreifepntllhbtyrffheyrx4arrojkcsa6beso3t4jkvl7qxacd3phue";
+    // Milestone proofs (photos of the finished milestone), also on IPFS.
+    string internal constant PROOF_LIBRARY = "ipfs://bafkreidduirke4dltgpwzp75xyufh7tlwn3qaubhebj4dpaa6ecaqyrwui";
+    string internal constant PROOF_FESTIVAL = "ipfs://bafkreieaxngkswh7bis5hqcns6w45aqtdhrb3gq3xdfkjtyrisaa2o63zm";
 
     uint256 internal backer1;
     uint256 internal backer2;
@@ -48,12 +49,13 @@ contract Seed is Script {
                     _three(unicode"Rafturi și mobilier", 3000, unicode"Cărți noi", 5000, "Inaugurare", 2000)
                 ))
         );
+        // Goal in USD: 15 000 USD, converted to ETH at creation with the price feed (5 ETH at 3000 USD).
         Campaign garden = Campaign(
-            payable(factory.createCampaign(
+            payable(factory.createCampaignUsd(
                     unicode"Grădină comunitară în cartier",
-                    unicode"Straturi înălțate, unelte și un sistem de irigare pentru grădina din spatele blocului.",
+                    unicode"Straturi înălțate, unelte și un sistem de irigare pentru grădina din spatele blocului. Ținta e stabilită în dolari.",
                     IMG_GARDEN,
-                    5 ether,
+                    1_500_000, // USD cents
                     30 days,
                     _three(unicode"Straturi înălțate", 4000, "Unelte", 3000, "Sistem de irigare", 3000)
                 ))
@@ -62,7 +64,7 @@ contract Seed is Script {
             payable(factory.createCampaign(
                     unicode"Festival de film în aer liber",
                     unicode"Proiecții gratuite în parc. Donatorii nu sunt mulțumiți de prima etapă și votează „nu”.",
-                    "",
+                    IMG_FESTIVAL,
                     1 ether,
                     7 days,
                     _two(unicode"Echipament de proiecție", 4000, unicode"Licențe pentru filme", 6000)
@@ -151,6 +153,15 @@ contract Seed is Script {
         string memory path = string.concat(
             vm.projectRoot(), "/broadcast/Deploy.s.sol/", vm.toString(block.chainid), "/run-latest.json"
         );
-        return vm.parseJsonAddress(vm.readFile(path), ".transactions[0].contractAddress");
+        string memory json = vm.readFile(path);
+        // On anvil the deployment also creates the price feed mock, so look the factory up by name.
+        for (uint256 i = 0; i < 4; i++) {
+            string memory key = string.concat(".transactions[", vm.toString(i), "]");
+            if (!vm.keyExistsJson(json, key)) break;
+            if (keccak256(bytes(vm.parseJsonString(json, string.concat(key, ".contractName")))) == keccak256("CampaignFactory")) {
+                return vm.parseJsonAddress(json, string.concat(key, ".contractAddress"));
+            }
+        }
+        revert("CampaignFactory not found in run-latest.json; set FACTORY");
     }
 }

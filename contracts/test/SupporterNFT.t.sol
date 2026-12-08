@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {Campaign} from "../src/Campaign.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
 import {SupporterNFT} from "../src/SupporterNFT.sol";
+import {MockV3Aggregator} from "../src/mocks/MockV3Aggregator.sol";
 
 contract SupporterNFTTest is Test {
     CampaignFactory internal factory;
@@ -13,7 +14,7 @@ contract SupporterNFTTest is Test {
     address internal alice = makeAddr("alice");
 
     function setUp() public {
-        factory = new CampaignFactory(1 days, 1 days);
+        factory = new CampaignFactory(1 days, 1 days, new MockV3Aggregator(8, 3000e8), 1 hours);
         nft = factory.nft();
         campaign = factory.createCampaign("Titlu", "", "", 1 ether, 1 days, _oneMilestone());
     }
@@ -60,6 +61,7 @@ contract SupporterNFTTest is Test {
             description: "",
             imageURI: "",
             goal: 1 ether,
+            goalUsd: 0,
             deadline: block.timestamp + 1 days,
             votingPeriod: 1 days,
             milestoneTimeout: 1 days

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import CampaignCard from '../components/CampaignCard'
 import { useCampaigns } from '../hooks/useCampaigns'
+import { useEthPrice } from '../hooks/useEthPrice'
 import { STATE } from '../lib/contracts'
 
 const TABS = [
@@ -18,6 +19,8 @@ const TABS = [
 
 export default function Home() {
   const { campaigns, loading, error, reload } = useCampaigns()
+  // Read once for all the cards.
+  const { price: ethPrice } = useEthPrice()
   const [tab, setTab] = useState(TABS[0].id)
 
   const inTab = (t) => campaigns.filter((c) => t.states.includes(c.state))
@@ -70,6 +73,7 @@ export default function Home() {
             <CampaignCard
               key={campaign.address}
               campaign={campaign}
+              ethPrice={ethPrice}
               onExpire={() => reload(campaign.address).catch(() => {})}
             />
           ))}

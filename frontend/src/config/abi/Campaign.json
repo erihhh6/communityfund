@@ -38,6 +38,11 @@
             "internalType": "uint256"
           },
           {
+            "name": "goalUsd",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
             "name": "deadline",
             "type": "uint256",
             "internalType": "uint256"
@@ -288,6 +293,11 @@
             "internalType": "uint256"
           },
           {
+            "name": "goalUsd",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
             "name": "raised",
             "type": "uint256",
             "internalType": "uint256"
@@ -335,6 +345,19 @@
   {
     "type": "function",
     "name": "goal",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "goalUsd",
     "inputs": [],
     "outputs": [
       {

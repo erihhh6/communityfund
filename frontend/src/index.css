@@ -1226,6 +1226,29 @@ p.gas {
   font-size: 13px;
 }
 
+/* ---------- USD (Chainlink) ---------- */
+
+.usd {
+  color: var(--muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.wallet__balance .usd {
+  margin-left: 6px;
+  font-size: 13px;
+}
+
+.card__usd {
+  margin-top: -6px;
+  font-size: 13px;
+}
+
+.panel .amount-usd {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 860px) {

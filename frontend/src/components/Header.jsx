@@ -1,11 +1,14 @@
 import { Link, NavLink } from 'react-router-dom'
 import { NETWORKS } from '../config/networks'
+import { useEthPrice } from '../hooks/useEthPrice'
 import { useWallet } from '../hooks/useWallet'
 import { formatEth, shortAddress } from '../lib/format'
 import NetworkBanner from './NetworkBanner'
+import UsdValue from './UsdValue'
 
 export default function Header() {
-  const { hasWallet, account, balance, walletChainId, connect, connecting, walletError } = useWallet()
+  const { hasWallet, account, balance, walletChainId, wrongNetwork, connect, connecting, walletError } = useWallet()
+  const { price: ethPrice } = useEthPrice()
   const walletNetwork = NETWORKS[walletChainId]?.name ?? `Rețea ${walletChainId}`
 
   return (
@@ -37,7 +40,11 @@ export default function Header() {
           {account && (
             <>
               <span className="pill">{walletNetwork}</span>
-              <span className="wallet__balance">{balance == null ? '…' : `${formatEth(balance)} ETH`}</span>
+              <span className="wallet__balance">
+                {balance == null ? '…' : `${formatEth(balance)} ETH`}
+                {/* On the wrong network the balance is from another chain: no conversion. */}
+                {!wrongNetwork && balance != null && <UsdValue wei={balance} price={ethPrice} />}
+              </span>
               <span className="pill pill--account mono" title={account}>
                 {shortAddress(account)}
               </span>

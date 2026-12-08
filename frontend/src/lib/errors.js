@@ -1,4 +1,5 @@
 import { campaignInterface, factoryInterface, nftInterface, STATE_LABELS } from './contracts'
+import { formatDate } from './format'
 
 // Campaign first: `InvalidMilestones` comes from the Campaign constructor, inside `factory.createCampaign`.
 const INTERFACES = [campaignInterface, factoryInterface, nftInterface]
@@ -30,6 +31,10 @@ const MESSAGES = {
   InvalidGoal: () => 'Ținta trebuie să fie mai mare decât 0.',
   InvalidDuration: () => 'Durata trebuie să fie între 1 minut și 90 de zile.',
   InvalidPeriod: () => 'Perioada de vot și termenul pentru etape trebuie să fie mai mari decât 0.',
+  InvalidPriceFeed: () => 'Adresa oracolului de preț ETH/USD (Chainlink) nu e validă.',
+  InvalidPrice: () => 'Oracolul Chainlink a returnat un preț ETH/USD invalid. Ținta în USD nu poate fi convertită acum.',
+  StalePrice: ([updatedAt]) =>
+    `Prețul ETH/USD de la oracol e prea vechi${updatedAt > 0n ? ` (ultima actualizare: ${formatDate(updatedAt)})` : ''}. Ținta în USD nu poate fi convertită acum; încearcă mai târziu sau dă ținta în ETH.`,
   NotCampaign: () => 'Doar campaniile create prin factory pot emite NFT-uri.',
   ReentrancyGuardReentrantCall: () => 'Apel reentrant blocat de contract.',
 }
