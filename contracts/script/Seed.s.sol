@@ -4,8 +4,10 @@ pragma solidity ^0.8.31;
 import {Script, console} from "forge-std/Script.sol";
 import {Campaign} from "../src/Campaign.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
+import {MatchingRound} from "../src/MatchingRound.sol";
 
-/// @notice Demo campaigns on anvil, one for each part of the milestone flow:
+/// @notice A 10-minute quadratic funding round with a 3 ETH pool, and demo campaigns on anvil, one
+///         for each part of the milestone flow (all of them take part in the round):
 ///         - in progress, with the vote on milestone 2 open;
 ///         - still funding, with its goal set in USD;
 ///         - in progress, with both backers voting "no", so it gets cancelled when the vote ends;
@@ -16,6 +18,11 @@ import {CampaignFactory} from "../src/CampaignFactory.sol";
 ///      (2 minutes on anvil), so seed right before the demo.
 contract Seed is Script {
     string internal constant ANVIL_MNEMONIC = "test test test test test test test test test test test junk";
+
+    // Quadratic funding round: open for 10 minutes, then 30 minutes to claim the matching.
+    uint256 internal constant ROUND_DURATION = 10 minutes;
+    uint256 internal constant CLAIM_PERIOD = 30 minutes;
+    uint256 internal constant MATCHING_POOL = 3 ether;
 
     // Campaign images, uploaded to IPFS via Pinata. The contract stores only `ipfs://<CID>`;
     // the CID is the content hash, so the image cannot be replaced without changing the link.
@@ -37,8 +44,11 @@ contract Seed is Script {
         backer1 = vm.deriveKey(ANVIL_MNEMONIC, 1);
         backer2 = vm.deriveKey(ANVIL_MNEMONIC, 2);
 
-        // Account 0 (the --private-key key) is the creator of all campaigns.
+        // Account 0 (the --private-key key) owns the factory: it starts a quadratic funding round and
+        // sponsors it. It is also the creator of all campaigns, which join the round.
         vm.startBroadcast();
+        MatchingRound round = MatchingRound(factory.startRound(ROUND_DURATION, CLAIM_PERIOD));
+        round.fund{value: MATCHING_POOL}();
         Campaign library_ = Campaign(
             payable(factory.createCampaign(
                     unicode"Bibliotecă pentru școala din sat",
@@ -84,7 +94,12 @@ contract Seed is Script {
 
         _donate(backer1, library_, 0.6 ether);
         _donate(backer2, library_, 0.5 ether);
+        // The garden has one large backer and several small ones: under the quadratic formula it
+        // gets more matching than the library, whose 1.1 ETH comes from just two backers.
         _donate(backer1, garden, 1 ether);
+        for (uint256 i = 3; i <= 6; i++) {
+            _donate(vm.deriveKey(ANVIL_MNEMONIC, uint32(i)), garden, 0.25 ether);
+        }
         _donate(backer1, festival, 0.7 ether);
         _donate(backer2, festival, 0.4 ether);
         _donate(backer1, concert, 0.5 ether);
@@ -102,6 +117,7 @@ contract Seed is Script {
         _vote(backer2, festival, false);
 
         console.log("Factory:          ", address(factory));
+        console.log("Matching round:   ", address(round));
         console.log("Vote open:        ", address(library_));
         console.log("Funding:          ", address(garden));
         console.log("Vote rejected:    ", address(festival));

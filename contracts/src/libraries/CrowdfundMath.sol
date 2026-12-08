@@ -37,4 +37,14 @@ library CrowdfundMath {
     function weiToUsd(uint256 weiAmount, uint256 price, uint8 decimals) internal pure returns (uint256) {
         return Math.mulDiv(weiAmount, price, 10 ** (16 + uint256(decimals)));
     }
+
+    /// @notice Quadratic funding score of a project: (Σ √c_i)² − Σ c_i, where c_i is the total given
+    ///         by backer i. Many small backers score far higher than one large backer giving the same
+    ///         total: a single backer always scores 0.
+    /// @dev `sumSqrt` is built from floored square roots, so (Σ √c_i)² can come out slightly below
+    ///      Σ c_i for a single backer; the result is then clamped to 0.
+    function quadraticScore(uint256 sumSqrt, uint256 sumContrib) internal pure returns (uint256) {
+        uint256 squared = sumSqrt * sumSqrt;
+        return squared > sumContrib ? squared - sumContrib : 0;
+    }
 }

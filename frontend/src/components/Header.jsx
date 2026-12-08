@@ -24,6 +24,7 @@ export default function Header() {
             Campanii
           </NavLink>
           <NavLink to="/create">Creează campanie</NavLink>
+          <NavLink to="/round">Runda de matching</NavLink>
         </nav>
 
         <div className="wallet">

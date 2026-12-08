@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Address from '../components/Address'
 import CampaignImage from '../components/CampaignImage'
+import MatchingPanel from '../components/MatchingPanel'
 import MilestoneTimeline from '../components/MilestoneTimeline'
 import ProgressBar from '../components/ProgressBar'
 import StateBadge from '../components/StateBadge'
@@ -9,8 +10,10 @@ import TxAction from '../components/TxAction'
 import UsdValue from '../components/UsdValue'
 import VoteTally from '../components/VoteTally'
 import { useCampaign } from '../hooks/useCampaign'
+import { useCampaignMatching, useDonationMatching } from '../hooks/useCampaignMatching'
 import { useCountdown } from '../hooks/useCountdown'
 import { useEthPrice } from '../hooks/useEthPrice'
+import { useNow } from '../hooks/useNow'
 import { useTransaction } from '../hooks/useTransaction'
 import { useWallet } from '../hooks/useWallet'
 import {
@@ -19,6 +22,7 @@ import {
   currentMilestone,
   milestoneStatus,
   progressPercent,
+  roundPhase,
   sameAddress,
   trancheAmount,
 } from '../lib/contracts'
@@ -39,12 +43,18 @@ const HISTORY_LABELS = {
   MilestoneVoteRequested: 'Vot cerut',
   Voted: 'Vot',
   Refunded: 'Refund',
+  MatchingReceived: 'Matching primit',
+  MatchingReturned: 'Matching returnat',
 }
 const QUICK_AMOUNTS = ['0.01', '0.1', '0.5', '1']
 
-function DonatePanel({ campaign, contract, ethPrice, onDone }) {
+function DonatePanel({ campaign, contract, account, matching, ethPrice, onDone }) {
   const [amount, setAmount] = useState('0.1')
   const value = parseEth(amount)
+  const now = useNow()
+  // Only while the round is open: after it ends, donations no longer count for matching.
+  const roundOpen = Boolean(matching) && roundPhase(matching.round, now) === 'open'
+  const extraMatching = useDonationMatching(matching, campaign.address, account, value, roundOpen)
 
   // Two ways to send ETH: a function call and a plain transfer to the contract's address.
   const donate = useTransaction(value ? { contract, method: 'contribute', value } : null, { onConfirmed: onDone })
@@ -59,6 +69,11 @@ function DonatePanel({ campaign, contract, ethPrice, onDone }) {
         {amount && !value && <small className="field__error">Introdu o sumă mai mare decât 0.</small>}
         {value && ethPrice && (
           <small className="muted">≈ {formatUsd(weiToUsdCents(value, ethPrice), { approx: true })} la prețul curent</small>
+        )}
+        {value && roundOpen && extraMatching != null && (
+          <small className="matching-hint" title="estimateMatching() − matchingOf(): matching-ul campaniei după donație, minus cel de acum">
+            Donația ta ar adăuga ≈ {formatEth(extraMatching)} ETH matching din fondul rundei
+          </small>
         )}
       </label>
       <div className="chips">
@@ -86,6 +101,13 @@ function DonatePanel({ campaign, contract, ethPrice, onDone }) {
  */
 function AmountRaised({ campaign, ethPrice }) {
   const raisedUsd = weiToUsdCents(campaign.raised, ethPrice)
+  // Matching received from the round: part of the funds the tranches are computed from, not of the goal.
+  const matchingLine = campaign.matching > 0n && (
+    <p className="amount-matching">
+      + {formatEth(campaign.matching)} ETH matching din rundă{' '}
+      <span className="muted">· total {formatEth(campaign.totalFunds)} ETH</span>
+    </p>
+  )
   if (campaign.goalUsd > 0n) {
     return (
       <div>
@@ -100,6 +122,7 @@ function AmountRaised({ campaign, ethPrice }) {
           Țintă: <strong>{formatUsd(campaign.goalUsd)}</strong>{' '}
           <span className="muted">(≈ {formatEth(campaign.goal)} ETH, fixat la creare)</span>
         </p>
+        {matchingLine}
       </div>
     )
   }
@@ -115,6 +138,7 @@ function AmountRaised({ campaign, ethPrice }) {
           {formatUsd(weiToUsdCents(campaign.goal, ethPrice), { approx: true })}, la prețul curent
         </p>
       )}
+      {matchingLine}
     </div>
   )
 }
@@ -205,6 +229,10 @@ function HistoryDetails({ entry, account }) {
           {who} · {entry.approve ? 'Da' : 'Nu'} la etapa {n}
         </span>
       )
+    case 'MatchingReceived':
+      return <span>Din runda de matching</span>
+    case 'MatchingReturned':
+      return <span>Partea nefolosită, înapoi în rundă</span>
     default:
       return <span>{who}</span>
   }
@@ -215,7 +243,7 @@ function HistoryAmount({ entry }) {
   if (entry.type === 'Voted') return <span className="history__amount muted">{formatEth(entry.amount)} ETH</span>
   return (
     <strong className="history__amount">
-      {entry.type === 'Contributed' ? '+' : '−'}
+      {entry.type === 'Contributed' || entry.type === 'MatchingReceived' ? '+' : '−'}
       {formatEth(entry.amount)} ETH
     </strong>
   )
@@ -257,6 +285,9 @@ export default function CampaignDetails() {
     useCampaign(address)
   const [proofURI, setProofURI] = useState('')
   const { price: ethPrice } = useEthPrice()
+  // The quadratic funding round, for campaigns created while one was open.
+  const matching = useCampaignMatching(campaign)
+  const refreshAll = () => Promise.all([refresh(), matching?.refresh()])
 
   const state = campaign?.state
   const phase = campaign ? campaignPhase(campaign) : null
@@ -382,6 +413,16 @@ export default function CampaignDetails() {
             <DeadlineNotice campaign={campaign} onExpire={() => refresh().catch(() => {})} />
           </section>
 
+          {campaign.round && (
+            <MatchingPanel
+              campaign={campaign}
+              contract={contract}
+              matching={matching}
+              ethPrice={ethPrice}
+              onChanged={() => refreshAll().catch(() => {})}
+            />
+          )}
+
           {!account ? (
             <p className="hint">Conectează portofelul ca să donezi, să votezi sau să-ți vezi contribuția.</p>
           ) : (
@@ -404,7 +445,14 @@ export default function CampaignDetails() {
           )}
 
           {account && !wrongNetwork && isFunding && (
-            <DonatePanel campaign={campaign} contract={contract} ethPrice={ethPrice} onDone={refresh} />
+            <DonatePanel
+              campaign={campaign}
+              contract={contract}
+              account={account}
+              matching={matching}
+              ethPrice={ethPrice}
+              onDone={refreshAll}
+            />
           )}
 
           {account && phase === 'voting' && (isBacker || voteTxUsed) && (

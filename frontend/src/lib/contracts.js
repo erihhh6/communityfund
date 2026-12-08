@@ -1,10 +1,12 @@
-import { Contract, Interface } from 'ethers'
+import { Contract, Interface, ZeroAddress } from 'ethers'
 import campaignAbi from '../config/abi/Campaign.json'
 import factoryAbi from '../config/abi/CampaignFactory.json'
+import roundAbi from '../config/abi/MatchingRound.json'
 import nftAbi from '../config/abi/SupporterNFT.json'
 
 export const campaignInterface = new Interface(campaignAbi)
 export const factoryInterface = new Interface(factoryAbi)
+export const roundInterface = new Interface(roundAbi)
 export const nftInterface = new Interface(nftAbi)
 
 export function factoryContract(address, runner) {
@@ -19,6 +21,10 @@ export function nftContract(address, runner) {
   return new Contract(address, nftAbi, runner)
 }
 
+export function roundContract(address, runner) {
+  return new Contract(address, roundAbi, runner)
+}
+
 // Same order as `enum State` in Campaign.sol
 export const STATE = { Funding: 0, InProgress: 1, Completed: 2, Failed: 3, Cancelled: 4 }
 export const STATE_LABELS = ['În finanțare', 'În derulare', 'Finalizată', 'Eșuată', 'Anulată']
@@ -26,6 +32,10 @@ export const STATE_LABELS = ['În finanțare', 'În derulare', 'Finalizată', 'E
 // Same as CrowdfundMath.BPS and Campaign.MAX_MILESTONES
 export const BPS = 10_000
 export const MAX_MILESTONES = 5
+
+// Same limits as MIN_DURATION / MAX_DURATION in CampaignFactory.sol (campaigns and matching rounds)
+export const MIN_DURATION = 60
+export const MAX_DURATION = 90 * 86400
 
 // `getMilestones()` returns an array of ethers Results; we turn each one into a plain object.
 export function toMilestone(milestone, index) {
@@ -55,6 +65,8 @@ export function toCampaign(address, summary, milestones, totalFunds, chainTime) 
     // Goal in USD cents, as entered at creation; 0n if it was set in ETH. `goal` (wei) stays the one that counts.
     goalUsd: summary.goalUsd,
     raised: summary.raised,
+    // Matching received from the quadratic funding round; part of `totalFunds`.
+    matching: summary.matching,
     deadline: Number(summary.deadline),
     backersCount: Number(summary.backersCount),
     milestoneCount: Number(summary.milestoneCount),
@@ -62,6 +74,9 @@ export function toCampaign(address, summary, milestones, totalFunds, chainTime) 
     released: summary.released,
     nextDeadline: Number(summary.nextDeadline),
     state: Number(summary.state),
+    // The matching round the campaign takes part in; null if none.
+    round: summary.round === ZeroAddress ? null : summary.round,
+    // raised + matching: the tranches are computed from it, like in Campaign.sol.
     totalFunds,
     milestones: milestones.map(toMilestone),
     chainTime,
@@ -144,4 +159,110 @@ export function trancheAmount(campaign, index) {
 
 export function sameAddress(a, b) {
   return Boolean(a && b) && a.toLowerCase() === b.toLowerCase()
+}
+
+// ------------------------------------------------------------------ quadratic funding round
+
+// Every MatchingRound event changes the pool, the scores, the claims or the round's balance.
+const ROUND_EVENTS = ['Funded', 'ProjectRegistered', 'ContributionRecorded', 'MatchingClaimed', 'MatchingReturned', 'LeftoverReclaimed']
+export const ROUND_EVENT_TOPICS = ROUND_EVENTS.map((name) => roundInterface.getEvent(name).topicHash)
+
+/**
+ * A MatchingRound: pool, scores, time limits and the registered campaigns (addresses only).
+ * `chainTime` / `fetchedAt` work like a campaign's, so the same countdowns can be used.
+ */
+export async function fetchRound(contract, blockTag = 'latest') {
+  const [pool, totalScore, startTime, endTime, claimDeadline, owner, projects, balance, block] = await Promise.all([
+    contract.pool({ blockTag }),
+    contract.totalScore({ blockTag }),
+    contract.startTime({ blockTag }),
+    contract.endTime({ blockTag }),
+    contract.claimDeadline({ blockTag }),
+    contract.owner({ blockTag }),
+    contract.getProjects({ blockTag }),
+    contract.runner.provider.getBalance(contract.target, blockTag),
+    contract.runner.provider.getBlock(blockTag),
+  ])
+  return {
+    address: contract.target,
+    pool,
+    totalScore,
+    startTime: Number(startTime),
+    endTime: Number(endTime),
+    claimDeadline: Number(claimDeadline),
+    owner,
+    projects: [...projects],
+    // ETH still held by the round: unclaimed matching plus matching returned by cancelled campaigns.
+    balance,
+    chainTime: block.timestamp,
+    fetchedAt: Date.now(),
+  }
+}
+
+/** A campaign's entry in a round: its score, whether it claimed, and its share of the pool (matchingOf). */
+export async function fetchRoundProject(round, address, blockTag = 'latest') {
+  const [project, matching] = await Promise.all([
+    round.projects(address, { blockTag }),
+    round.matchingOf(address, { blockTag }),
+  ])
+  return { claimed: project.claimed, score: project.score, sumContrib: project.sumContrib, matching }
+}
+
+/**
+ * Where the round is, on the chain's clock (ticking locally since the last read):
+ *   open:     accepts contributions and sponsorships until `endTime`;
+ *   claiming: ended; eligible campaigns can claim their matching until `claimDeadline`;
+ *   closed:   the claim period is over; the owner can reclaim what is left.
+ */
+export function roundPhase(round, now = Date.now()) {
+  const time = chainNow(round, now)
+  if (time < round.endTime) return 'open'
+  if (time <= round.claimDeadline) return 'claiming'
+  return 'closed'
+}
+
+/** The time limit the round is counting down to in `phase`; 0 when there is none. */
+export function roundDeadline(round, phase) {
+  if (phase === 'open') return round.endTime
+  if (phase === 'claiming') return round.claimDeadline
+  return 0
+}
+
+/** Same rule as `claimMatching`: goal reached and not cancelled. */
+export function matchingEligible(campaign) {
+  return campaign.raised >= campaign.goal && campaign.state !== STATE.Cancelled
+}
+
+/**
+ * A campaign's matching status in a round: claimed | eligible | funding | ineligible.
+ *   funding:    the goal is not reached yet, but can still be, before the claim period ends;
+ *   ineligible: failed, cancelled, or the claim period ended without a claim.
+ */
+export function matchingStatus(campaign, project, phase) {
+  if (project.claimed) return 'claimed'
+  if (phase === 'closed' || campaign.state === STATE.Failed || campaign.state === STATE.Cancelled) return 'ineligible'
+  return matchingEligible(campaign) ? 'eligible' : 'funding'
+}
+
+export const MATCHING_STATUS_LABELS = {
+  claimed: 'revendicat',
+  eligible: 'eligibil',
+  funding: 'în finanțare',
+  ineligible: 'neeligibil',
+}
+
+/** Whether `claimMatching(campaign)` would go through now. */
+export function canClaimMatching(campaign, project, phase) {
+  return phase === 'claiming' && matchingStatus(campaign, project, phase) === 'eligible' && project.matching > 0n
+}
+
+/** What `returnMatching()` sends back to the round after a cancellation: matching × (total − released) / total. */
+export function matchingToReturn(campaign) {
+  if (campaign.totalFunds === 0n) return 0n
+  return (campaign.matching * (campaign.totalFunds - campaign.released)) / campaign.totalFunds
+}
+
+// score / totalScore as a percentage with 2 decimals (a number), 0 when nobody scored yet.
+export function poolSharePercent(score, totalScore) {
+  return totalScore > 0n ? Number((score * 10_000n) / totalScore) / 100 : 0
 }

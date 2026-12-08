@@ -9,8 +9,10 @@ import { useContracts } from '../hooks/useContracts'
 import { useEthPrice } from '../hooks/useEthPrice'
 import { useTransaction } from '../hooks/useTransaction'
 import { useWallet } from '../hooks/useWallet'
-import { factoryInterface } from '../lib/contracts'
+import { MAX_DURATION, MIN_DURATION, factoryInterface } from '../lib/contracts'
 import {
+  DURATION_UNITS,
+  durationSeconds,
   formatBps,
   formatEth,
   formatTimeLeft,
@@ -21,16 +23,6 @@ import {
   weiToUsdCents,
 } from '../lib/format'
 import { newMilestoneRow, validateMilestones } from '../lib/milestones'
-
-const UNITS = {
-  minutes: { label: 'minute', seconds: 60 },
-  hours: { label: 'ore', seconds: 3600 },
-  days: { label: 'zile', seconds: 86400 },
-}
-
-// Same limits as MIN_DURATION / MAX_DURATION in CampaignFactory.sol
-const MIN_DURATION = 60
-const MAX_DURATION = 90 * 86400
 
 /**
  * `goal` is always in wei: what the contract will check. With a USD goal it is a preview at the current
@@ -53,7 +45,7 @@ function validate(form, ethPrice) {
     if (!goal) errors.goal = 'Ținta trebuie să fie o sumă mai mare decât 0.'
   }
 
-  const duration = Math.round(Number(form.duration.replace(',', '.')) * UNITS[form.unit].seconds)
+  const duration = durationSeconds(form.duration, form.unit)
   if (!Number.isFinite(duration) || duration < MIN_DURATION || duration > MAX_DURATION) {
     errors.duration = 'Durata trebuie să fie între 1 minut și 90 de zile.'
   }
@@ -226,7 +218,7 @@ export default function CreateCampaign() {
               <div className="input-group">
                 <input value={form.duration} onChange={update('duration')} onBlur={touch('duration')} inputMode="decimal" />
                 <select value={form.unit} onChange={update('unit')}>
-                  {Object.entries(UNITS).map(([key, unit]) => (
+                  {Object.entries(DURATION_UNITS).map(([key, unit]) => (
                     <option key={key} value={key}>
                       {unit.label}
                     </option>

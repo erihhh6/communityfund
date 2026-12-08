@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.31;
 
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Campaign} from "./Campaign.sol";
+import {MatchingRound} from "./MatchingRound.sol";
 import {SupporterNFT} from "./SupporterNFT.sol";
 import {ICampaignFactory} from "./interfaces/ICampaignFactory.sol";
 import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
@@ -10,8 +12,9 @@ import {CrowdfundMath} from "./libraries/CrowdfundMath.sol";
 /// @title CampaignFactory
 /// @notice Creates campaigns (Factory pattern) and keeps track of them. On deployment it deploys
 ///         the SupporterNFT contract shared by all campaigns. Goals can be given in ETH or in USD;
-///         USD goals are converted with a Chainlink ETH/USD price feed (oracle).
-contract CampaignFactory is ICampaignFactory {
+///         USD goals are converted with a Chainlink ETH/USD price feed (oracle). The owner can start
+///         quadratic funding rounds; campaigns created while a round is open take part in it.
+contract CampaignFactory is ICampaignFactory, Ownable {
     uint256 public constant MIN_DURATION = 1 minutes;
     uint256 public constant MAX_DURATION = 90 days;
 
@@ -29,7 +32,12 @@ contract CampaignFactory is ICampaignFactory {
     mapping(address => bool) public isCampaign;
     mapping(address creator => address[]) private _campaignsByCreator;
 
+    /// @notice The latest matching round (it may have ended); address(0) before the first one.
+    MatchingRound public currentRound;
+    address[] private _rounds;
+
     event CampaignCreated(address indexed campaign, address indexed creator, uint256 goal, uint256 deadline);
+    event RoundStarted(address indexed round, uint256 endTime, uint256 claimDeadline);
 
     error EmptyTitle();
     error InvalidGoal();
@@ -38,6 +46,7 @@ contract CampaignFactory is ICampaignFactory {
     error InvalidPriceFeed();
     error InvalidPrice(int256 answer);
     error StalePrice(uint256 updatedAt);
+    error RoundStillOpen();
 
     /// @param votingPeriod_ Voting window for each milestone, in seconds (short on anvil, days on a real network).
     /// @param milestoneTimeout_ Time the creator has to act on a milestone, in seconds.
@@ -48,7 +57,7 @@ contract CampaignFactory is ICampaignFactory {
         uint256 milestoneTimeout_,
         AggregatorV3Interface priceFeed_,
         uint256 maxPriceAge_
-    ) {
+    ) Ownable(msg.sender) {
         if (votingPeriod_ == 0 || milestoneTimeout_ == 0 || maxPriceAge_ == 0) revert InvalidPeriod();
         if (address(priceFeed_) == address(0)) revert InvalidPriceFeed();
         votingPeriod = votingPeriod_;
@@ -90,6 +99,30 @@ contract CampaignFactory is ICampaignFactory {
         (uint256 price, uint8 decimals) = latestPrice();
         uint256 goal = CrowdfundMath.usdToWei(goalUsd, price, decimals);
         return _create(title, description, imageURI, goal, goalUsd, duration, milestones);
+    }
+
+    /// @notice Start a quadratic funding round. Campaigns created while it is open take part in it.
+    ///         Only one round can be open at a time.
+    /// @param duration How long the round accepts contributions and sponsorships, in seconds.
+    /// @param claimPeriod How long, after the round ends, campaigns have to claim their matching.
+    /// @return Address of the new MatchingRound contract.
+    function startRound(uint256 duration, uint256 claimPeriod) external onlyOwner returns (address) {
+        if (address(currentRound) != address(0) && currentRound.isOpen()) revert RoundStillOpen();
+        if (duration < MIN_DURATION || duration > MAX_DURATION) revert InvalidDuration(duration);
+        if (claimPeriod == 0) revert InvalidPeriod();
+
+        MatchingRound round = new MatchingRound(owner(), duration, claimPeriod);
+        currentRound = round;
+        _rounds.push(address(round));
+        // The only earlier "external call" is `new MatchingRound`, our own code, with no callbacks.
+        // forge-lint: disable-next-line(reentrancy-events)
+        emit RoundStarted(address(round), block.timestamp + duration, block.timestamp + duration + claimPeriod);
+        return address(round);
+    }
+
+    /// @notice All matching rounds, oldest first.
+    function getRounds() external view returns (address[] memory) {
+        return _rounds;
     }
 
     /// @notice Current ETH/USD price from Chainlink, checked for validity and freshness.
@@ -143,6 +176,9 @@ contract CampaignFactory is ICampaignFactory {
         if (goal == 0) revert InvalidGoal();
         if (duration < MIN_DURATION || duration > MAX_DURATION) revert InvalidDuration(duration);
 
+        MatchingRound round = currentRound;
+        if (address(round) != address(0) && !round.isOpen()) round = MatchingRound(address(0));
+
         Campaign.Config memory cfg = Campaign.Config({
             creator: msg.sender,
             nft: nft,
@@ -153,7 +189,8 @@ contract CampaignFactory is ICampaignFactory {
             goalUsd: goalUsd,
             deadline: block.timestamp + duration,
             votingPeriod: votingPeriod,
-            milestoneTimeout: milestoneTimeout
+            milestoneTimeout: milestoneTimeout,
+            round: round
         });
         address campaign = address(new Campaign(cfg, milestones));
 
@@ -161,10 +198,11 @@ contract CampaignFactory is ICampaignFactory {
         isCampaign[campaign] = true;
         _campaignsByCreator[msg.sender].push(campaign);
 
-        // The earlier external calls are `new Campaign` (our own code, no callbacks) and, for USD
-        // goals, a view call to the price feed.
+        // The earlier external calls are `new Campaign` (our own code, no callbacks), views on our
+        // own round and, for USD goals, a view call to the price feed.
         // forge-lint: disable-next-line(reentrancy-events)
         emit CampaignCreated(campaign, msg.sender, goal, cfg.deadline);
+        if (address(round) != address(0)) round.register(campaign);
         return campaign;
     }
 }

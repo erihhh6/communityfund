@@ -5,7 +5,15 @@ import { fetchCampaign, sameAddress } from '../lib/contracts'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
-const HISTORY_EVENTS = ['Contributed', 'MilestoneReleased', 'MilestoneVoteRequested', 'Voted', 'Refunded']
+const HISTORY_EVENTS = [
+  'Contributed',
+  'MilestoneReleased',
+  'MilestoneVoteRequested',
+  'Voted',
+  'Refunded',
+  'MatchingReceived',
+  'MatchingReturned',
+]
 
 // An event → a history entry. Fields an event does not have stay null.
 function toEntry(event) {
@@ -14,7 +22,7 @@ function toEntry(event) {
     id: `${event.transactionHash}-${event.index}`,
     type: event.eventName,
     account: args.backer ?? null,
-    // ETH amount: donated, released or refunded; for a vote, its weight
+    // ETH amount: donated, released, refunded, or matching received / returned; for a vote, its weight
     amount: args.amount ?? args.weight ?? null,
     // `index` in the milestone events is the milestone's index
     milestone: args.index != null ? Number(args.index) : null,

@@ -4,8 +4,16 @@ import { campaignInterface, fetchCampaign, sameAddress } from '../lib/contracts'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
-// Any contribution, paid tranche, vote request, vote or refund, from any campaign.
-const ACTIVITY_EVENTS = ['Contributed', 'MilestoneReleased', 'MilestoneVoteRequested', 'Voted', 'Refunded']
+// Any contribution, paid tranche, vote request, vote, refund or matching received / returned, from any campaign.
+const ACTIVITY_EVENTS = [
+  'Contributed',
+  'MilestoneReleased',
+  'MilestoneVoteRequested',
+  'Voted',
+  'Refunded',
+  'MatchingReceived',
+  'MatchingReturned',
+]
 const ACTIVITY_FILTER = {
   topics: [ACTIVITY_EVENTS.map((name) => campaignInterface.getEvent(name).topicHash)],
 }

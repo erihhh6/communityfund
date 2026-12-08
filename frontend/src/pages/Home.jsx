@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import CampaignCard from '../components/CampaignCard'
 import { useCampaigns } from '../hooks/useCampaigns'
 import { useEthPrice } from '../hooks/useEthPrice'
+import { useMatchingEstimates } from '../hooks/useMatchingEstimates'
 import { STATE } from '../lib/contracts'
 
 const TABS = [
@@ -21,6 +22,7 @@ export default function Home() {
   const { campaigns, loading, error, reload } = useCampaigns()
   // Read once for all the cards.
   const { price: ethPrice } = useEthPrice()
+  const matchingEstimates = useMatchingEstimates(campaigns)
   const [tab, setTab] = useState(TABS[0].id)
 
   const inTab = (t) => campaigns.filter((c) => t.states.includes(c.state))
@@ -35,7 +37,8 @@ export default function Home() {
           <p className="muted">
             Susține proiecte comunitare cu ETH. Banii rămân în contract și se eliberează pe etape, după votul
             donatorilor. La prima donație primești un NFT Supporter. Dacă ținta nu e atinsă sau proiectul e oprit,
-            îți recuperezi banii.
+            îți recuperezi banii. Campaniile din <Link to="/round">runda de matching</Link> primesc în plus o parte
+            dintr-un fond comun, mai mare când au mulți donatori.
           </p>
         </div>
         <Link to="/create" className="btn btn--primary">
@@ -74,6 +77,7 @@ export default function Home() {
               key={campaign.address}
               campaign={campaign}
               ethPrice={ethPrice}
+              matchingEstimate={matchingEstimates.get(campaign.address.toLowerCase())}
               onExpire={() => reload(campaign.address).catch(() => {})}
             />
           ))}

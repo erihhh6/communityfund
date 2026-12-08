@@ -56,6 +56,11 @@
             "name": "milestoneTimeout",
             "type": "uint256",
             "internalType": "uint256"
+          },
+          {
+            "name": "round",
+            "type": "address",
+            "internalType": "contract IMatchingRound"
           }
         ]
       },
@@ -263,7 +268,7 @@
     "inputs": [],
     "outputs": [
       {
-        "name": "",
+        "name": "s",
         "type": "tuple",
         "internalType": "struct Campaign.Summary",
         "components": [
@@ -303,6 +308,11 @@
             "internalType": "uint256"
           },
           {
+            "name": "matching",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
             "name": "deadline",
             "type": "uint256",
             "internalType": "uint256"
@@ -336,6 +346,11 @@
             "name": "state",
             "type": "uint8",
             "internalType": "enum Campaign.State"
+          },
+          {
+            "name": "round",
+            "type": "address",
+            "internalType": "address"
           }
         ]
       }
@@ -420,6 +435,32 @@
   },
   {
     "type": "function",
+    "name": "matchingFunds",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "matchingReturned",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "milestoneCount",
     "inputs": [],
     "outputs": [
@@ -498,6 +539,13 @@
   },
   {
     "type": "function",
+    "name": "receiveMatching",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
     "name": "refund",
     "inputs": [],
     "outputs": [],
@@ -547,6 +595,26 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "returnMatching",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "round",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IMatchingRound"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -644,6 +712,32 @@
       },
       {
         "name": "totalRaised",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MatchingReceived",
+    "inputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MatchingReturned",
+    "inputs": [
+      {
+        "name": "amount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -793,7 +887,17 @@
   },
   {
     "type": "error",
+    "name": "NotRound",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NothingToRefund",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NothingToReturn",
     "inputs": []
   },
   {

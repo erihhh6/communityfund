@@ -73,6 +73,23 @@ export function formatBps(bps) {
   return (bps / 100).toLocaleString('ro-RO', { maximumFractionDigits: 2 })
 }
 
+// Units of the duration inputs (number + unit), as in the campaign and round forms.
+export const DURATION_UNITS = {
+  minutes: { label: 'minute', seconds: 60 },
+  hours: { label: 'ore', seconds: 3600 },
+  days: { label: 'zile', seconds: 86400 },
+}
+
+// "7" + "days" → seconds; NaN if the number is not valid.
+export function durationSeconds(text, unit) {
+  return Math.round(Number(String(text).replace(',', '.')) * DURATION_UNITS[unit].seconds)
+}
+
+// 12.5 → "12,5%"
+export function formatPercent(value) {
+  return `${value.toLocaleString('ro-RO', { maximumFractionDigits: 2 })}%`
+}
+
 export function formatTimeLeft(seconds) {
   if (seconds <= 0) return 'Expirat'
   const days = Math.floor(seconds / 86400)

@@ -4,6 +4,7 @@ pragma solidity ^0.8.31;
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ISupporterNFT} from "./interfaces/ISupporterNFT.sol";
+import {IMatchingRound} from "./interfaces/IMatchingRound.sol";
 import {CrowdfundMath} from "./libraries/CrowdfundMath.sol";
 
 /// @title Campaign
@@ -13,7 +14,9 @@ import {CrowdfundMath} from "./libraries/CrowdfundMath.sol";
 ///         of the backers, weighted by the amount each contributed. If the vote is rejected or
 ///         the creator stops acting in time, the campaign is cancelled and every backer claims
 ///         their share of the remaining funds (withdrawal pattern). If the goal is not met,
-///         backers get their full contribution back.
+///         backers get their full contribution back. A campaign created during a quadratic funding
+///         round reports every contribution to the round and can receive matching from it, which
+///         is added to the funds the tranches are paid from.
 contract Campaign is ReentrancyGuard {
     enum State {
         Funding,
@@ -35,6 +38,7 @@ contract Campaign is ReentrancyGuard {
         uint256 deadline;
         uint256 votingPeriod;
         uint256 milestoneTimeout;
+        IMatchingRound round;
     }
 
     /// @notice A milestone as given at creation: its title and its share of the funds, in basis points.
@@ -61,6 +65,7 @@ contract Campaign is ReentrancyGuard {
         uint256 goal;
         uint256 goalUsd;
         uint256 raised;
+        uint256 matching;
         uint256 deadline;
         uint256 backersCount;
         uint256 milestoneCount;
@@ -68,6 +73,7 @@ contract Campaign is ReentrancyGuard {
         uint256 released;
         uint256 nextDeadline;
         State state;
+        address round;
     }
 
     uint256 public constant MAX_MILESTONES = 5;
@@ -83,6 +89,8 @@ contract Campaign is ReentrancyGuard {
     uint256 public immutable deadline;
     uint256 public immutable votingPeriod;
     uint256 public immutable milestoneTimeout;
+    /// @notice The quadratic funding round the campaign takes part in; address(0) if none.
+    IMatchingRound public immutable round;
 
     string public title;
     string public description;
@@ -97,6 +105,10 @@ contract Campaign is ReentrancyGuard {
     uint256 public released;
     /// @notice When the last tranche was claimed; starts the timeout for the next vote request.
     uint256 public lastClaimAt;
+    /// @notice Matching received from the round; part of `totalFunds`.
+    uint256 public matchingFunds;
+    /// @notice Whether the unused matching was sent back to the round after a cancellation.
+    bool public matchingReturned;
 
     Milestone[] private _milestones;
 
@@ -108,6 +120,8 @@ contract Campaign is ReentrancyGuard {
     event MilestoneVoteRequested(uint256 indexed index, string proofURI, uint256 voteEnd);
     event Voted(address indexed backer, uint256 indexed index, bool approve, uint256 weight);
     event Refunded(address indexed backer, uint256 amount);
+    event MatchingReceived(uint256 amount);
+    event MatchingReturned(uint256 amount);
 
     error NotCreator();
     error WrongState(State expected, State actual);
@@ -125,6 +139,8 @@ contract Campaign is ReentrancyGuard {
     error AlreadyVoted();
     error NothingToRefund();
     error TransferFailed();
+    error NotRound();
+    error NothingToReturn();
 
     modifier onlyCreator() {
         if (msg.sender != creator) revert NotCreator();
@@ -168,6 +184,7 @@ contract Campaign is ReentrancyGuard {
         deadline = cfg.deadline;
         votingPeriod = cfg.votingPeriod;
         milestoneTimeout = cfg.milestoneTimeout;
+        round = cfg.round;
     }
 
     // ------------------------------------------------------------------ backers
@@ -290,10 +307,10 @@ contract Campaign is ReentrancyGuard {
         return State.InProgress;
     }
 
-    /// @notice Funds the tranches are computed from. Equal to `raised` for now; external matching funds
-    ///         will be added here later.
+    /// @notice Funds the tranches are computed from: the contributions plus the matching received
+    ///         from the round.
     function totalFunds() public view returns (uint256) {
-        return raised;
+        return raised + matchingFunds;
     }
 
     /// @notice How much `backer` would get from `refund()` right now (0 if refunds are not open).
@@ -339,23 +356,58 @@ contract Campaign is ReentrancyGuard {
     }
 
     /// @notice All campaign data in a single call, for the frontend.
-    function getSummary() external view returns (Summary memory) {
-        return Summary({
-            creator: creator,
-            title: title,
-            description: description,
-            imageURI: imageURI,
-            goal: goal,
-            goalUsd: goalUsd,
-            raised: raised,
-            deadline: deadline,
-            backersCount: backersCount,
-            milestoneCount: _milestones.length,
-            claimedCount: claimedCount,
-            released: released,
-            nextDeadline: nextDeadline(),
-            state: state()
-        });
+    /// @dev Filled field by field: a struct literal with this many fields would not fit on the stack.
+    function getSummary() external view returns (Summary memory s) {
+        s.creator = creator;
+        s.title = title;
+        s.description = description;
+        s.imageURI = imageURI;
+        s.goal = goal;
+        s.goalUsd = goalUsd;
+        s.raised = raised;
+        s.matching = matchingFunds;
+        s.deadline = deadline;
+        s.backersCount = backersCount;
+        s.milestoneCount = _milestones.length;
+        s.claimedCount = claimedCount;
+        s.released = released;
+        s.nextDeadline = nextDeadline();
+        s.state = state();
+        s.round = address(round);
+    }
+
+    // ------------------------------------------------------------------ matching round
+
+    /// @notice Receive this campaign's matching from its round. Only the round can call it.
+    ///         The matching joins the funds the tranches are computed from. If every tranche was
+    ///         already paid, all milestones were approved, so it goes straight to the creator.
+    function receiveMatching() external payable nonReentrant {
+        if (msg.sender != address(round)) revert NotRound();
+        matchingFunds += msg.value;
+        emit MatchingReceived(msg.value);
+
+        if (state() == State.Completed) {
+            // MatchingReceived above already records this amount.
+            // forge-lint: disable-next-line(missing-events-arithmetic)
+            released += msg.value;
+            _send(creator, msg.value);
+        }
+    }
+
+    /// @notice After a cancellation, send the unused part of the matching back to the round (anyone
+    ///         can trigger it, once). Backers keep their own share: `refundableOf` is unchanged.
+    function returnMatching() external nonReentrant {
+        State s = state();
+        if (s != State.Cancelled) revert WrongState(State.Cancelled, s);
+        if (matchingReturned || matchingFunds == 0) revert NothingToReturn();
+
+        uint256 total = totalFunds();
+        uint256 amount = Math.mulDiv(matchingFunds, total - released, total);
+        matchingReturned = true;
+        // forge-lint: disable-next-line(reentrancy-events)
+        emit MatchingReturned(amount);
+
+        round.returnMatching{value: amount}();
     }
 
     // ------------------------------------------------------------------ internals
@@ -370,9 +422,10 @@ contract Campaign is ReentrancyGuard {
         if (firstContribution) backersCount++;
         emit Contributed(backer, amount, raised);
 
-        // The external call comes last (Checks-Effects-Interactions). The token ID is not needed here.
+        // The external calls come last (Checks-Effects-Interactions). The token ID is not needed here.
         // forge-lint: disable-next-line(unused-return)
         if (firstContribution) nft.mint(backer);
+        if (address(round) != address(0)) round.recordContribution(backer, amount);
     }
 
     /// @dev Until when the creator must act on the current milestone before the campaign is cancelled:
@@ -402,7 +455,8 @@ contract Campaign is ReentrancyGuard {
     }
 
     /// @dev The only place ETH leaves the contract. Uses `call`, not `transfer`/`send` (deprecated since 0.8.31).
-    ///      The recipient is only the creator (`claimMilestone`) or a backer with a contribution (`refund`).
+    ///      The recipient is only the creator (`claimMilestone`, `receiveMatching`) or a backer with a
+    ///      contribution (`refund`).
     function _send(address to, uint256 amount) private {
         // forge-lint: disable-next-line(arbitrary-send-eth)
         (bool ok,) = to.call{value: amount}("");

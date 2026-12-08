@@ -21,7 +21,9 @@ contract Deploy is Script {
     function run() external returns (CampaignFactory factory) {
         bool local = block.chainid == 31337;
         uint256 votingPeriod = local ? 2 minutes : 3 days;
-        uint256 milestoneTimeout = local ? 10 minutes : 30 days;
+        // On anvil it must outlast the seeded matching round (10 minutes), or the demo campaigns
+        // would be cancelled before they could claim their matching.
+        uint256 milestoneTimeout = local ? 30 minutes : 30 days;
 
         AggregatorV3Interface feed;
         uint256 maxPriceAge;

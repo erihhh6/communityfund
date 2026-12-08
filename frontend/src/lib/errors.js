@@ -1,8 +1,9 @@
-import { campaignInterface, factoryInterface, nftInterface, STATE_LABELS } from './contracts'
+import { campaignInterface, factoryInterface, nftInterface, roundInterface, STATE_LABELS } from './contracts'
 import { formatDate } from './format'
 
 // Campaign first: `InvalidMilestones` comes from the Campaign constructor, inside `factory.createCampaign`.
-const INTERFACES = [campaignInterface, factoryInterface, nftInterface]
+// MatchingRound: its errors can also come through a campaign (a donation calls `recordContribution`).
+const INTERFACES = [campaignInterface, factoryInterface, roundInterface, nftInterface]
 
 const stateLabel = (value) => STATE_LABELS[Number(value)]?.toLowerCase() ?? `starea ${value}`
 
@@ -30,12 +31,29 @@ const MESSAGES = {
   EmptyTitle: () => 'Titlul nu poate fi gol.',
   InvalidGoal: () => 'Ținta trebuie să fie mai mare decât 0.',
   InvalidDuration: () => 'Durata trebuie să fie între 1 minut și 90 de zile.',
-  InvalidPeriod: () => 'Perioada de vot și termenul pentru etape trebuie să fie mai mari decât 0.',
+  InvalidPeriod: () =>
+    'Perioadele (votul, termenul pentru etape, perioada de revendicare a matching-ului) trebuie să fie mai mari decât 0.',
   InvalidPriceFeed: () => 'Adresa oracolului de preț ETH/USD (Chainlink) nu e validă.',
   InvalidPrice: () => 'Oracolul Chainlink a returnat un preț ETH/USD invalid. Ținta în USD nu poate fi convertită acum.',
   StalePrice: ([updatedAt]) =>
     `Prețul ETH/USD de la oracol e prea vechi${updatedAt > 0n ? ` (ultima actualizare: ${formatDate(updatedAt)})` : ''}. Ținta în USD nu poate fi convertită acum; încearcă mai târziu sau dă ținta în ETH.`,
   NotCampaign: () => 'Doar campaniile create prin factory pot emite NFT-uri.',
+  // Quadratic funding round
+  RoundStillOpen: () => 'O rundă de matching e încă deschisă. Una nouă se poate porni doar după ce se încheie.',
+  OwnableUnauthorizedAccount: () => 'Doar proprietarul platformei (owner-ul) poate face această acțiune.',
+  OwnableInvalidOwner: () => 'Adresa proprietarului nu e validă.',
+  NotRound: () => 'Doar runda de matching a campaniei poate trimite matching-ul.',
+  NothingToReturn: () => 'Nu există matching de returnat: campania nu a primit matching sau l-a returnat deja.',
+  NotFactory: () => 'Doar CampaignFactory poate înregistra campanii în rundă.',
+  NotProject: () => 'Campania nu participă la această rundă de matching.',
+  RoundClosed: () => 'Runda de matching s-a încheiat. Nu mai acceptă sponsorizări.',
+  RoundNotEnded: () => 'Runda de matching nu s-a încheiat încă. Matching-ul se revendică după final.',
+  ClaimPeriodOver: () => 'Perioada de revendicare a matching-ului a trecut.',
+  ClaimPeriodNotOver: () => 'Restul se poate recupera doar după ce se încheie perioada de revendicare.',
+  AlreadyClaimed: () => 'Matching-ul acestei campanii a fost deja revendicat.',
+  NotEligible: () =>
+    'Campania nu e eligibilă pentru matching: trebuie să-și fi atins ținta și să nu fie anulată.',
+  NothingToClaim: () => 'Nu există nimic de revendicat.',
   ReentrancyGuardReentrantCall: () => 'Apel reentrant blocat de contract.',
 }
 

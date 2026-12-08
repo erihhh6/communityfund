@@ -1303,3 +1303,134 @@ p.gas {
     grid-template-columns: 1fr auto;
   }
 }
+
+/* ---------- quadratic funding round ---------- */
+
+.card__matching {
+  margin: -6px 0 0;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.panel .amount-matching {
+  margin: 4px 0 0;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.field small.matching-hint {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.history__item--MatchingReceived .history__type,
+.history__item--MatchingReceived .history__amount {
+  color: var(--primary);
+}
+
+.history__item--MatchingReturned .history__type {
+  color: var(--warning);
+}
+
+.round-projects h2,
+.formula h2 {
+  font-size: 20px;
+}
+
+.round-projects__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.round-project {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.round-project__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.round-project__title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.round-project__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.round-project__stats dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.round-project__stats dd {
+  margin: 0;
+}
+
+.formula {
+  margin-top: 32px;
+}
+
+.formula p {
+  max-width: 720px;
+}
+
+.formula__expr {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.formula__table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.formula__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.formula__table th,
+.formula__table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.formula__table th {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.formula__table tr:last-child td {
+  border-bottom: none;
+}

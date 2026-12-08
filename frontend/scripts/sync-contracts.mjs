@@ -9,7 +9,7 @@ const frontendDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const contractsDir = join(frontendDir, '..', 'contracts')
 const configDir = join(frontendDir, 'src', 'config')
 
-const CONTRACTS = ['Campaign', 'CampaignFactory', 'SupporterNFT']
+const CONTRACTS = ['Campaign', 'CampaignFactory', 'MatchingRound', 'SupporterNFT']
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'))

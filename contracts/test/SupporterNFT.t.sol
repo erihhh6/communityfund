@@ -6,6 +6,7 @@ import {Campaign} from "../src/Campaign.sol";
 import {CampaignFactory} from "../src/CampaignFactory.sol";
 import {SupporterNFT} from "../src/SupporterNFT.sol";
 import {MockV3Aggregator} from "../src/mocks/MockV3Aggregator.sol";
+import {IMatchingRound} from "../src/interfaces/IMatchingRound.sol";
 
 contract SupporterNFTTest is Test {
     CampaignFactory internal factory;
@@ -64,7 +65,8 @@ contract SupporterNFTTest is Test {
             goalUsd: 0,
             deadline: block.timestamp + 1 days,
             votingPeriod: 1 days,
-            milestoneTimeout: 1 days
+            milestoneTimeout: 1 days,
+            round: IMatchingRound(address(0))
         });
         Campaign rogue = new Campaign(cfg, _oneMilestone());
         vm.deal(alice, 1 ether);
