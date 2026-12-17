@@ -123,14 +123,14 @@ Formula se actualizează **incremental**, la fiecare donație, fără bucle: se 
 
 ## Scenariul de demo
 
-Pregătire: anvil pornit, `Deploy.s.sol` + `Seed.s.sol` rulate **chiar înainte de demo** (runda de matching durează 10 minute, voturile 2 minute), `npm run sync && npm run dev`, conturile anvil 0, 1 și 2 importate în MetaMask.
+Pregătire: anvil pornit, `./demo.sh` (sau `Deploy.s.sol` + `Seed.s.sol` + `npm run sync`) rulat **chiar înainte de demo** (runda de matching durează 10 minute, voturile 2 minute), `npm run dev`, conturile anvil 0, 1 și 2 importate în MetaMask.
 
 1. **Runda de matching.** Pe pagina *Runda de matching*: fondul de 3 ETH și campaniile din seed, cu matching-ul estimat. „Grădina” (un donator mare și patru mici) primește ~2,1 ETH, iar „Biblioteca” (doi donatori) ~0,33 ETH. Formula e explicată pe pagină.
 2. **Creezi o campanie cu etape.** Cu contul 0, din *Creează campanie*: țintă 1 ETH (sau 3 000 USD), etapele „Avans” 30% și „Finalizare” 70%. Estimarea gas-ului apare înainte de trimitere. Campania intră automat în rundă.
 3. **Două conturi donează.** Cu contul 1: *Donează* (`contribute()`); aplicația arată dinainte cât matching adaugă donația. Cu contul 2: *Transfer direct* (`sendTransaction` → `receive()`). Fiecare primește un NFT Supporter, iar istoricul și matching-ul estimat se actualizează live.
 4. **Creatorul ia avansul**, apoi **cere votul** cu o dovadă (`ipfs://<CID>`). Pe anvil, votul durează 2 minute.
 5. **Donatorii votează.** Contul 1 apasă *Aprob*, contul 2 *Resping*. Voturile cântăresc cât a donat fiecare.
-6. **Runda se încheie** (sau sari peste timp: `cast rpc evm_increaseTime 600 && cast rpc evm_mine`). Oricine apasă *Revendică matching-ul*: suma intră în campanie, iar tranșa următoare crește.
+6. **Runda se încheie** (sau sari peste timp: `./demo.sh skip 600`). Oricine apasă *Revendică matching-ul*: suma intră în campanie, iar tranșa următoare crește.
 7. **Tranșa sau anularea.** Dacă „da” a câștigat, creatorul ia tranșa (cu matching cu tot). Altfel campania e *Anulată*: fiecare donator apasă *Recuperează*, iar matching-ul rămas se trimite înapoi în rundă.
 8. **Campaniile din seed** arată restul cazurilor: „Grădină comunitară” (țintă în USD), „Festival de film” (respinsă la vot → refund proporțional, fără matching) și „Concert caritabil” (eșuată după 2 minute → refund integral). După termenul de revendicare, owner-ul recuperează restul fondului.
 
@@ -141,12 +141,25 @@ Pregătire: anvil pornit, `Deploy.s.sol` + `Seed.s.sol` rulate **chiar înainte 
 - ETH pleacă din campanie dintr-un singur loc, [`_send`](contracts/src/Campaign.sol#L460), cu `call{value: ...}`. `transfer` și `send` sunt deprecate din Solidity 0.8.31.
 - **Fără bucle nelimitate** în funcțiile care modifică starea: fiecare donator își cere singur refund-ul, fiecare campanie își revendică singură matching-ul (Withdrawal Pattern), scorul quadratic se actualizează incremental, iar buclele peste etape au cel mult 5 pași.
 - **Matching-ul nu poate fi deturnat:** doar runda poate trimite matching unei campanii (`NotRound`), doar campaniile create de factory în timpul rundei pot înregistra donații (`onlyProject`), iar revendicarea plătește mereu campania, nu pe cel care apelează.
+- **Limită cunoscută: atacul Sybil.** Matching-ul răsplătește numărul de donatori, iar un om își poate face mai multe portofele. Soluția obișnuită e verificarea identității donatorilor. Am lăsat-o deliberat afară, pentru că ar introduce o autoritate centrală care decide cine e „om real”.
 - **Oracolul nu e crezut orbește:** preț ≤ 0 → `InvalidPrice`, preț mai vechi decât `maxPriceAge` → `StalePrice`. Prețul se folosește doar la creare, deci o manipulare ulterioară nu schimbă nicio campanie existentă.
 - Erori custom în loc de `require` cu mesaje text (gas mai mic, decodabile în frontend).
 - NFT-ul folosește `_mint`, nu `_safeMint`: fără callback către donator în mijlocul donației.
 - `forge lint` nu raportează nimic. Cele câteva avertismente analizate și acceptate sunt dezactivate punctual în cod, fiecare cu motivul scris deasupra.
 
 ## Rulare
+
+### Pe scurt
+
+```bash
+anvil --state anvil-state.json             # terminalul 1
+./demo.sh                                  # terminalul 2: teste, deploy, seed, sync, apoi runda de matching din terminal
+cd frontend && npm run dev                 # terminalul 3: http://localhost:5180
+```
+
+- `./demo.sh setup` face aceiași pași fără pauze: teste, deploy, seed și sync.
+- `./demo.sh status` arată runda și campaniile.
+- `./demo.sh skip <secunde>` mută ceasul lui anvil înainte, de exemplu `600` pentru a încheia runda.
 
 ### Cerințe
 - [Foundry](https://getfoundry.sh) (testat cu 1.8.5)
