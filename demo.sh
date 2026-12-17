@@ -7,6 +7,8 @@
 #               ./demo.sh setup                  only test + deploy + seed + sync, no pauses
 #               ./demo.sh status                 the matching round and the campaigns, as on /round
 #               ./demo.sh skip 600               move the chain clock forward (here: past the round)
+#               ./demo.sh security               Slither, invariant tests, Echidna (no anvil needed)
+#               ./demo.sh mutant                 insert a re-entrancy bug for a moment: every tool catches it
 #   Terminal 3: cd frontend && npm run dev       then http://localhost:5180 with MetaMask
 
 set -uo pipefail
@@ -121,6 +123,79 @@ setup() {
     run '(cd frontend && npm run sync --silent)'
 }
 
+require_security_tools() {
+    export PATH="$HOME/.local/bin:$PATH"
+    if [ ! -f ~/venv-security/bin/activate ] || ! command -v echidna >/dev/null; then
+        echo "Missing ~/venv-security (Slither) or echidna in ~/.local/bin; see Step 1 of Laborator_10.md."
+        exit 1
+    fi
+    # shellcheck disable=SC1090
+    source ~/venv-security/bin/activate
+}
+
+# Each tool prints a lot; keep only the results.
+sl() { (cd contracts && slither . "$@" 2>&1 | grep -E '^Detector:|result\(s\) found'); }
+inv() { (cd contracts && forge test --match-contract CommunityFundInvariant 2>&1 |
+    grep -E '^\[(PASS|FAIL)|invariants \(runs|Suite result' | awk '!seen[$0]++'); }
+ech() { (cd contracts && echidna . --format text "$@" 2>&1 |
+    grep -E '(failed|passing)|^Total calls' | grep -v '^AssertionFailed'); }
+
+security() {
+    step "Security 1: static analysis with Slither (reads the code, looks for known patterns)"
+    run 'sl' "17 results, all reviewed: see 'Analiza de securitate' in README.md"
+
+    step "Security 2: Foundry invariant tests (random sequences of actions through a handler)"
+    run 'inv' "11 rules checked after every call: 256 sequences x 200 calls"
+
+    step "Security 3: Echidna, property mode (the echidna_* functions after every transaction)"
+    run 'ech --contract CommunityFundEchidna --config echidna.yaml'
+
+    step "Security 4: Echidna, assertion mode (what each call did, checked right after it)"
+    run 'ech --contract CommunityFundAssertEchidna --config echidna-assertion.yaml'
+}
+
+# Puts the classic re-entrancy bug in Campaign.refund() for a moment: no nonReentrant, and the
+# contribution is cleared only after the ether is sent. The original file is restored on exit.
+mutant() {
+    local file=contracts/src/Campaign.sol backup
+    backup=$(mktemp)
+    cp "$file" "$backup"
+    # shellcheck disable=SC2064
+    trap "cp '$backup' '$file'; rm -f '$backup'; echo; echo 'Campaign.sol restored.'" EXIT
+    trap 'exit 130' INT TERM
+
+    sed -i -e 's/function refund() external nonReentrant {/function refund() external {/' \
+        -e '/^        contributions\[msg.sender\] = 0;$/d' \
+        -e 's/^        _send(msg.sender, amount);$/        _send(msg.sender, amount);\n        contributions[msg.sender] = 0;/' "$file"
+    if cmp -s "$file" "$backup"; then
+        echo "Could not insert the bug: refund() has changed."
+        exit 1
+    fi
+
+    step "Mutant: refund() pays first and clears the contribution afterwards, without nonReentrant"
+    run "diff $backup $file" "the only change"
+    run '(cd contracts && forge build 2>&1 | grep -A2 "reentrancy-eth")' "forge lint sees it"
+    run 'sl --detect reentrancy-eth' "Slither sees it"
+
+    step "Mutant: the tests catch the attacker that calls refund() again from receive()"
+    run '(cd contracts && forge test --match-test BlocksReentrancy 2>&1 | grep -E "^\[(PASS|FAIL)" | awk "!seen[\$0]++")' "unit test"
+    run 'inv' "invariants: the campaign paid more than it promised"
+    run 'ech --contract CommunityFundEchidna --config echidna.yaml --test-limit 20000 --shrink-limit 200' "Echidna (shortening the failing sequence less, to save time)"
+}
+
+case "${1:-demo}" in
+    security)
+        require_security_tools
+        security
+        exit 0
+        ;;
+    mutant)
+        require_security_tools
+        mutant
+        exit 0
+        ;;
+esac
+
 require_anvil
 
 case "${1:-demo}" in
@@ -163,7 +238,7 @@ EOF
         echo "Done. './demo.sh status' shows the round again, './demo.sh skip <seconds>' moves time forward."
         ;;
     *)
-        echo "Usage: $0 [demo|setup|status|skip <seconds>]"
+        echo "Usage: $0 [demo|setup|status|skip <seconds>|security|mutant]"
         exit 1
         ;;
 esac

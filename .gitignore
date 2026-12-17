@@ -17,3 +17,7 @@ anvil-state.json
 # course materials
 *.pdf
 *:Zone.Identifier
+
+# echidna and slither output
+contracts/echidna-corpus*/
+contracts/crytic-export/

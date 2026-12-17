@@ -90,7 +90,7 @@ Formula se actualizează **incremental**, la fiecare donație, fără bucle: se 
 | Cerință | Unde |
 |---|---|
 | librării | OpenZeppelin: [`ERC721`](contracts/src/SupporterNFT.sol#L11), [`ReentrancyGuard`](contracts/src/Campaign.sol#L20), [`Ownable`](contracts/src/CampaignFactory.sol#L17), `Math.mulDiv` / `Math.sqrt`; librăria proprie [`CrowdfundMath`](contracts/src/libraries/CrowdfundMath.sol#L8) |
-| teste | [`test/`](contracts/test): 143 de teste (unitare, fuzz, reentrancy); acoperire 100% în `src/` (linii, ramuri, funcții) |
+| teste | [`test/`](contracts/test): 143 de teste (unitare, fuzz, reentrancy); acoperire 100% în `src/` (linii, ramuri, funcții); 11 [invarianți](contracts/test/invariant/CommunityFundInvariant.t.sol) Foundry și un [harness Echidna](contracts/test/echidna/CommunityFundEchidna.sol) (9 proprietăți + aserțiuni); Slither analizat. Detalii în [Analiza de securitate](#analiza-de-securitate-slither-invarianți-echidna) |
 | OOP și patterns | interfețele [`ICampaignFactory`](contracts/src/interfaces/ICampaignFactory.sol#L6), [`ISupporterNFT`](contracts/src/interfaces/ISupporterNFT.sol#L6), [`IMatchingRound`](contracts/src/interfaces/IMatchingRound.sol#L6) și [`AggregatorV3Interface`](contracts/src/interfaces/AggregatorV3Interface.sol#L6); moștenire din `ERC721` / `ReentrancyGuard` / `Ownable`; **Factory** ([`CampaignFactory`](contracts/src/CampaignFactory.sol#L17)), **Withdrawal** ([`refund`](contracts/src/Campaign.sol#L226), [`claimMatching`](contracts/src/MatchingRound.sol#L132): fiecare își cere singur banii, fără bucle peste donatori sau campanii), **State Machine** ([`state()`](contracts/src/Campaign.sol#L291)), **Library** ([`CrowdfundMath`](contracts/src/libraries/CrowdfundMath.sol#L8)), **Checks-Effects-Interactions** |
 | standard ERC | ERC-721: [`SupporterNFT`](contracts/src/SupporterNFT.sol#L11) |
 | IPFS | imaginile campaniilor demo și dovezile etapelor sunt pe IPFS (prin Pinata); contractul păstrează doar [`ipfs://<CID>`](contracts/script/Seed.s.sol#L29-L35), iar aplicația îl transformă în URL de gateway ([`resolveImage` / `resolveLink`](frontend/src/lib/format.js#L115-L127)). CID-ul e hash-ul conținutului, deci imaginea sau dovada nu pot fi schimbate pe ascuns |
@@ -147,6 +147,56 @@ Pregătire: anvil pornit, `./demo.sh` (sau `Deploy.s.sol` + `Seed.s.sol` + `npm 
 - NFT-ul folosește `_mint`, nu `_safeMint`: fără callback către donator în mijlocul donației.
 - `forge lint` nu raportează nimic. Cele câteva avertismente analizate și acceptate sunt dezactivate punctual în cod, fiecare cu motivul scris deasupra.
 
+## Analiza de securitate: Slither, invarianți, Echidna
+
+Pe lângă testele unitare și fuzz, contractele sunt verificate cu trei unelte, în stilul din laboratorul 10. Contractele nu au fost modificate pentru ele. `./demo.sh security` le rulează pe toate (fără anvil).
+
+### Slither (analiză statică)
+
+`cd contracts && slither .` ([`slither.config.json`](contracts/slither.config.json) exclude `lib/`, `test/` și `script/`) dă 17 rezultate, toate analizate. Niciunul nu e o problemă reală:
+
+| Detector | Câte | Unde | De ce e în regulă |
+|---|---|---|---|
+| `timestamp` | 10 | `state`, `vote`, `claimMilestone`, `latestPrice`, `claimMatching`, … | termenele sunt de minute (pe anvil) sau zile; un validator poate muta `block.timestamp` cu câteva secunde, ceea ce nu schimbă nimic |
+| `incorrect-equality` | 3 | `index == _milestones.length`, `amount == 0` în `reclaimLeftover` | primele compară contoare, nu sume de bani. A treia doar dă o eroare clară când runda e goală; ETH trimis forțat în rundă ar mări suma, nu ar bloca funcția |
+| `low-level-calls` | 2 | [`_send`](contracts/src/Campaign.sol#L460), `reclaimLeftover` | `call{value:}` e varianta recomandată (`transfer`/`send` sunt deprecate); rezultatul e verificat (`TransferFailed`), iar funcțiile au `nonReentrant` |
+| `unused-return` | 2 | `nft.mint`, `latestRoundData` | ID-ul NFT-ului nu e necesar; din `latestRoundData` folosim doar prețul și `updatedAt`, ambele verificate |
+
+Nu apare niciun rezultat de tip `reentrancy-*`.
+
+### Teste de invarianți (Foundry)
+
+[`test/invariant/CommunityFundInvariant.t.sol`](contracts/test/invariant/CommunityFundInvariant.t.sol) pornește factory-ul, o rundă finanțată și două campanii (cu 3 etape și cu o singură tranșă). Un **handler** primește de la fuzzer secvențe aleatoare de acțiuni: donații, transferuri directe, voturi, cereri de vot, tranșe, refund-uri, revendicarea și returnarea matching-ului, sponsorizări, recuperarea restului și salturi în timp. Unul din cei trei donatori e un contract care încearcă reentrancy la fiecare refund. După **fiecare** apel, Foundry verifică 11 reguli (256 de secvențe × 200 de apeluri):
+
+| Invariant | Ce înseamnă |
+|---|---|
+| `campaignAccounting` | balance-ul campaniei = donații + matching − tranșe − refund-uri − matching returnat, la wei |
+| `refundsCovered` | campania poate plăti oricând toate refund-urile promise și partea de matching datorată rundei |
+| `releasedWithinFunds`, `tranchesAddUpToReleased` | creatorul nu primește mai mult decât s-a strâns; tranșele însumează exact ce s-a plătit |
+| `completedHoldsNothing` | o campanie finalizată nu mai ține niciun wei |
+| `contributionsAddUp` | contribuțiile donatorilor însumează `raised` |
+| `votesWithinRaised` | nicio etapă nu primește mai multe voturi decât s-a strâns |
+| `oneNftPerBacking` | un NFT pentru fiecare campanie susținută; `backersCount` numără fiecare donator o dată |
+| `quadraticIncremental` | scorul actualizat incremental (fără bucle) e egal cu formula recalculată complet |
+| `matchingWithinPool` | părțile de matching nu depășesc fondul |
+| `roundAccounting` | balance-ul rundei = fond − matching plătit + matching returnat − rest recuperat |
+
+Variabilele „ghost” din handler rețin ce a **promis** contractul înainte de fiecare plată (`refundableOf`, `matchingOf`), iar invarianții le compară cu balance-urile reale.
+
+### Echidna (fuzzing pe secvențe de tranzacții)
+
+[`test/echidna/CommunityFundEchidna.sol`](contracts/test/echidna/CommunityFundEchidna.sol) are același sistem. Donatorii sunt contracte controlate de harness, iar unul încearcă reentrancy. Echidna mută timpul înainte între tranzacții (cel mult 2 ore). Două moduri, ca în laborator:
+- **property** ([`echidna.yaml`](contracts/echidna.yaml)): după fiecare tranzacție, cele 9 funcții `echidna_*` (aceleași reguli ca invarianții) trebuie să întoarcă `true`;
+  `echidna . --contract CommunityFundEchidna --config echidna.yaml`
+- **assertion** ([`echidna-assertion.yaml`](contracts/echidna-assertion.yaml)): după fiecare acțiune, `assert`-uri despre ce a făcut exact apelul. Refund-ul plătește exact `refundableOf` și o singură dată, inclusiv atacatorului. Votul adaugă exact contribuția. Prima donație dă exact un NFT. Ultima tranșă golește campania. Revendicarea aduce exact `matchingOf`;
+  `echidna . --contract CommunityFundAssertEchidna --config echidna-assertion.yaml`
+
+Fiecare mod rulează 50 000 de tranzacții, iar toate proprietățile și aserțiunile trec.
+
+### Testele chiar prind bug-uri?
+
+`./demo.sh mutant` introduce pentru câteva momente bug-ul clasic de reentrancy în `refund()`: fără `nonReentrant`, iar contribuția se pune pe 0 abia după trimiterea banilor. Apoi rulează uneltele și pune fișierul la loc. Bug-ul e prins de `forge lint`, de Slither (`reentrancy-eth`), de testul unitar de reentrancy, de invarianți (`campaignAccounting`, `refundsCovered`) și de Echidna (`echidna_campaign_accounting`, `echidna_refunds_covered`).
+
 ## Rulare
 
 ### Pe scurt
@@ -160,6 +210,7 @@ cd frontend && npm run dev                 # terminalul 3: http://localhost:5180
 - `./demo.sh setup` face aceiași pași fără pauze: teste, deploy, seed și sync.
 - `./demo.sh status` arată runda și campaniile.
 - `./demo.sh skip <secunde>` mută ceasul lui anvil înainte, de exemplu `600` pentru a încheia runda.
+- `./demo.sh security` rulează Slither, invarianții și Echidna. `./demo.sh mutant` arată că uneltele prind un bug de reentrancy introdus temporar. Niciunul nu are nevoie de anvil, dar amândouă cer Slither (în `~/venv-security`) și Echidna, instalate ca în laboratorul 10.
 
 ### Cerințe
 - [Foundry](https://getfoundry.sh) (testat cu 1.8.5)
@@ -177,6 +228,12 @@ forge build
 forge test -vvv
 forge test --gas-report
 forge coverage --no-match-coverage "script|test"
+
+# analiza de securitate (Slither și Echidna instalate ca în laboratorul 10)
+forge test --match-contract CommunityFundInvariant
+slither .
+echidna . --contract CommunityFundEchidna --config echidna.yaml
+echidna . --contract CommunityFundAssertEchidna --config echidna-assertion.yaml
 ```
 
 ### Deploy local (anvil)

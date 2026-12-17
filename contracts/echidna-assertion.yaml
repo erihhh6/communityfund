@@ -1,0 +1,11 @@
+# Configuration of Echidna for test/echidna/CommunityFundEchidna.sol, assertion mode (the echidna_* functions are ignored):
+#   echidna . --contract CommunityFundAssertEchidna --config echidna-assertion.yaml
+testMode: assertion         # every `assert` reached by a transaction is a property
+testLimit: 50000            # number of transactions to generate
+seqLen: 150                 # transactions per sequence; the state is reset between sequences
+shrinkLimit: 5000           # attempts to shorten a failing sequence
+balanceContract: 0x3635c9adc5dea00000   # 1,000 ether for the harness: the backers, the pool and the creator
+maxTimeDelay: 7200          # at most 2 hours between two transactions (a vote lasts 1 day, the round 1 day)
+maxBlockDelay: 600
+corpusDir: "echidna-corpus-assert"     # saves the sequences that increase coverage, and a coverage report
+cryticArgs: ["--foundry-compile-all"]   # also compile test/, where the harness is

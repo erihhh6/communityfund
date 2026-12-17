@@ -1,0 +1,11 @@
+# Configuration of Echidna for test/echidna/CommunityFundEchidna.sol, property mode:
+#   echidna . --contract CommunityFundEchidna --config echidna.yaml
+testMode: property          # check the echidna_* functions after each transaction
+testLimit: 50000            # number of transactions to generate
+seqLen: 150                 # transactions per sequence; the state is reset between sequences
+shrinkLimit: 5000           # attempts to shorten a failing sequence
+balanceContract: 0x3635c9adc5dea00000   # 1,000 ether for the harness: the backers, the pool and the creator
+maxTimeDelay: 7200          # at most 2 hours between two transactions (a vote lasts 1 day, the round 1 day)
+maxBlockDelay: 600
+corpusDir: "echidna-corpus"             # saves the sequences that increase coverage, and a coverage report
+cryticArgs: ["--foundry-compile-all"]   # also compile test/, where the harness is

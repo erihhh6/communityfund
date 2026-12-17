@@ -12,6 +12,13 @@ fs_permissions = [{ access = "read", path = "./broadcast" }]
 [fuzz]
 runs = 1000
 
+# Invariant tests (test/invariant/): 256 random sequences of 200 calls each. A call that reverts is
+# discarded, not a failure; the summary table shows how many calls of each action succeeded.
+[invariant]
+runs = 256
+depth = 200
+show_metrics = true
+
 [rpc_endpoints]
 anvil = "http://127.0.0.1:8545"
 sepolia = "${SEPOLIA_RPC_URL}"
