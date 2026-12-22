@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DEFAULT_CHAIN_ID, DEPLOYMENTS, NETWORKS, isSupportedChain } from '../config/networks'
 import { WalletContext } from '../hooks/walletContext'
 import { isUserRejection } from '../lib/errors'
+import { subscribe } from '../lib/subscribe'
 
 const ethereum = window.ethereum
 // Signing goes through MetaMask. With network 'any', ethers accepts network switches in
@@ -87,10 +88,10 @@ export default function WalletProvider({ children }) {
     let ignore = false
     const update = () => fetchBalance().then((state) => !ignore && setBalanceState(state))
     update()
-    readProvider.on('block', update)
+    const stop = subscribe(readProvider, 'block', update)
     return () => {
       ignore = true
-      readProvider.off('block', update)
+      stop()
     }
   }, [balanceKey, readProvider, fetchBalance])
 

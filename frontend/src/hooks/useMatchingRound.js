@@ -2,6 +2,7 @@ import { ZeroAddress } from 'ethers'
 import { useCallback, useEffect, useState } from 'react'
 import { describeError } from '../lib/errors'
 import { ROUND_EVENT_TOPICS, campaignInterface, fetchCampaign, fetchRound, fetchRoundProject } from '../lib/contracts'
+import { subscribe } from '../lib/subscribe'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
@@ -80,13 +81,13 @@ export function useMatchingRound() {
 
     read()
     // Observer: a new round, sponsorships, contributions, claims, and the campaigns' own activity.
-    factory.on('RoundStarted', schedule)
-    readProvider.on(LIVE_FILTER, onLog)
+    const stopRounds = subscribe(factory, 'RoundStarted', schedule)
+    const stopLogs = subscribe(readProvider, LIVE_FILTER, onLog)
     return () => {
       ignore = true
       clearTimeout(timer)
-      factory.off('RoundStarted', schedule)
-      readProvider.off(LIVE_FILTER, onLog)
+      stopRounds()
+      stopLogs()
     }
   }, [key, factory, readProvider, campaignAt, roundAt, blockTag, version])
 

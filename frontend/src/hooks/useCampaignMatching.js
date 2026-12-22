@@ -1,6 +1,7 @@
 import { ZeroAddress } from 'ethers'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ROUND_EVENT_TOPICS, fetchRound, fetchRoundProject } from '../lib/contracts'
+import { subscribe } from '../lib/subscribe'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
@@ -48,11 +49,11 @@ export function useCampaignMatching(campaign) {
     read()
     // Any contribution to any campaign of the round changes this campaign's share of the pool.
     const filter = { address: roundAddress, topics: [ROUND_EVENT_TOPICS] }
-    readProvider.on(filter, schedule)
+    const stop = subscribe(readProvider, filter, schedule)
     return () => {
       ignore = true
       clearTimeout(timer)
-      readProvider.off(filter, schedule)
+      stop()
     }
   }, [key, contract, roundAddress, campaignAddress, readProvider, campaignAt, blockTag, version])
 

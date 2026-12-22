@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ROUND_EVENT_TOPICS } from '../lib/contracts'
+import { subscribe } from '../lib/subscribe'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
@@ -50,11 +51,11 @@ export function useMatchingEstimates(campaigns) {
     }
 
     read()
-    readProvider.on(ROUND_FILTER, onLog)
+    const stop = subscribe(readProvider, ROUND_FILTER, onLog)
     return () => {
       ignore = true
       clearTimeout(timer)
-      readProvider.off(ROUND_FILTER, onLog)
+      stop()
     }
   }, [pairs, readProvider, roundAt, blockTag])
 

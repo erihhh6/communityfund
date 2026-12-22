@@ -1,7 +1,8 @@
 import { ZeroAddress, isAddress } from 'ethers'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { describeError } from '../lib/errors'
 import { fetchCampaign, sameAddress } from '../lib/contracts'
+import { subscribe } from '../lib/subscribe'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
@@ -181,6 +182,9 @@ export function useCampaign(address) {
     }
   }, [accountKey, nft, fetchNft])
 
+  // `refresh` changes when the account connects; that alone should not restart the subscription below.
+  const refreshOnEvent = useEffectEvent(() => refresh().catch(() => {}))
+
   // Observer: every contribution, tranche, vote request, vote or refund shows up immediately
   // in the history, the totals and the milestones.
   useEffect(() => {
@@ -189,13 +193,10 @@ export function useCampaign(address) {
       const payload = args[args.length - 1]
       const [entry] = await addTimestamps([toEntry(payload.log)])
       setData((d) => (d.key === loadKey ? { ...d, history: mergeEntries(d.history, [entry]) } : d))
-      refresh().catch(() => {})
+      refreshOnEvent()
     }
-    for (const name of HISTORY_EVENTS) contract.on(name, onEvent)
-    return () => {
-      for (const name of HISTORY_EVENTS) contract.off(name, onEvent)
-    }
-  }, [loadKey, contract, refresh, addTimestamps])
+    return subscribe(contract, HISTORY_EVENTS, onEvent)
+  }, [loadKey, contract, addTimestamps])
 
   return {
     campaign,

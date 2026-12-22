@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { describeError } from '../lib/errors'
 import { campaignInterface, fetchCampaign, sameAddress } from '../lib/contracts'
+import { subscribe } from '../lib/subscribe'
 import { useContracts } from './useContracts'
 import { useWallet } from './useWallet'
 
@@ -57,15 +58,15 @@ export function useCampaigns() {
 
     // Observer: new campaigns appear without a refresh...
     const onCreated = (campaign) => reload(campaign, { add: true }).catch(() => {})
-    factory.on('CampaignCreated', onCreated)
+    const stopCreated = subscribe(factory, 'CampaignCreated', onCreated)
     // ...and any activity in a campaign updates its card.
     const onActivity = (log) => reload(log.address).catch(() => {})
-    readProvider.on(ACTIVITY_FILTER, onActivity)
+    const stopActivity = subscribe(readProvider, ACTIVITY_FILTER, onActivity)
 
     return () => {
       cancelled = true
-      factory.off('CampaignCreated', onCreated)
-      readProvider.off(ACTIVITY_FILTER, onActivity)
+      stopCreated()
+      stopActivity()
     }
   }, [factory, readProvider, campaignAt, blockTag, reload])
 
