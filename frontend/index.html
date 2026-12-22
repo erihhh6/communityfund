@@ -1,11 +1,17 @@
 <!doctype html>
-<html lang="ro">
+<html lang="ro" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Crowdfunding pe Ethereum: campanii, donații în ETH, NFT Supporter și refund automat." />
-    <title>CrowdFund</title>
+    <title>CommunityFund</title>
+    <script>
+      // Before the first paint, so a saved light theme does not flash dark.
+      try {
+        if (localStorage.getItem('communityfund-theme') === 'light') document.documentElement.dataset.theme = 'light'
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Address from '../components/Address'
 import Countdown from '../components/Countdown'
+import PoolSplit from '../components/PoolSplit'
 import ProgressBar from '../components/ProgressBar'
 import TxAction from '../components/TxAction'
 import UsdValue from '../components/UsdValue'
@@ -108,7 +109,7 @@ function RoundStatus({ round, phase, projectCount, ethPrice, onExpire }) {
 
 // ------------------------------------------------------------------ projects
 
-function ProjectRow({ project, round, roundContract, phase, ethPrice, onChanged }) {
+function ProjectRow({ project, tone, round, roundContract, phase, ethPrice, onChanged }) {
   const { campaign } = project
   const status = matchingStatus(campaign, project, phase)
   const claimable = canClaimMatching(campaign, project, phase)
@@ -130,6 +131,7 @@ function ProjectRow({ project, round, roundContract, phase, ethPrice, onChanged 
     <li className="round-project">
       <div className="round-project__head">
         <Link to={`/campaign/${campaign.address}`} className="round-project__title">
+          <span className={`dot tone-${tone}`} aria-hidden="true" />
           {campaign.title}
         </Link>
         <span className={`badge badge--${STATUS_BADGES[status]}`}>{MATCHING_STATUS_LABELS[status]}</span>
@@ -173,8 +175,6 @@ function ProjectRow({ project, round, roundContract, phase, ethPrice, onChanged 
 }
 
 function ProjectList({ projects, round, roundContract, phase, ethPrice, onChanged }) {
-  // Largest matching first: the formula's effect is visible at a glance.
-  const sorted = [...projects].sort((a, b) => (b.matching > a.matching ? 1 : b.matching < a.matching ? -1 : 0))
   return (
     <section className="round-projects">
       <h2>
@@ -183,17 +183,18 @@ function ProjectList({ projects, round, roundContract, phase, ethPrice, onChange
           live
         </span>
       </h2>
-      {sorted.length === 0 ? (
+      {projects.length === 0 ? (
         <p className="empty">
           Nicio campanie în rundă încă. Campaniile create cât runda e deschisă participă automat.{' '}
           {phase === 'open' && <Link to="/create">Creează o campanie</Link>}
         </p>
       ) : (
         <ul className="round-projects__list">
-          {sorted.map((project) => (
+          {projects.map((project, i) => (
             <ProjectRow
               key={project.address}
               project={project}
+              tone={i % 5}
               round={round}
               roundContract={roundContract}
               phase={phase}
@@ -209,10 +210,11 @@ function ProjectList({ projects, round, roundContract, phase, ethPrice, onChange
 
 // ------------------------------------------------------------------ formula
 
+// `backers` circles of area proportional to `each` ETH show the donations in the table.
 const EXAMPLE = [
-  { name: 'A', donations: '16 donatori × 0,25 ETH', sumSqrt: '16 × 0,5 = 8', score: '8² − 4 = 60', match: '7,5 ETH' },
-  { name: 'B', donations: '4 donatori × 1 ETH', sumSqrt: '4 × 1 = 4', score: '4² − 4 = 12', match: '1,5 ETH' },
-  { name: 'C', donations: '1 donator × 4 ETH', sumSqrt: '√4 = 2', score: '2² − 4 = 0', match: '0 ETH' },
+  { name: 'A', backers: 16, each: 0.25, donations: '16 donatori × 0,25 ETH', sumSqrt: '16 × 0,5 = 8', score: '8² − 4 = 60', match: '7,5 ETH' },
+  { name: 'B', backers: 4, each: 1, donations: '4 donatori × 1 ETH', sumSqrt: '4 × 1 = 4', score: '4² − 4 = 12', match: '1,5 ETH' },
+  { name: 'C', backers: 1, each: 4, donations: '1 donator × 4 ETH', sumSqrt: '√4 = 2', score: '2² − 4 = 0', match: '0 ETH' },
 ]
 
 function Formula() {
@@ -252,7 +254,14 @@ function Formula() {
             {EXAMPLE.map((row) => (
               <tr key={row.name}>
                 <td>{row.name}</td>
-                <td>{row.donations}</td>
+                <td>
+                  <span className="formula__coins" aria-hidden="true">
+                    {Array.from({ length: row.backers }, (_, i) => (
+                      <i key={i} style={{ width: 22 * Math.sqrt(row.each), height: 22 * Math.sqrt(row.each) }} />
+                    ))}
+                  </span>
+                  {row.donations}
+                </td>
                 <td>{row.sumSqrt}</td>
                 <td>{row.score}</td>
                 <td>
@@ -418,17 +427,20 @@ export default function Round() {
   const isFactoryOwner = canTransact && sameAddress(account, factoryOwner)
   const isRoundOwner = canTransact && Boolean(round) && sameAddress(account, round.owner)
   const showStart = isFactoryOwner && phase !== 'open'
+  // Largest matching first: the formula's effect is visible at a glance.
+  const sorted = [...projects].sort((a, b) => (b.matching > a.matching ? 1 : b.matching < a.matching ? -1 : 0))
 
   return (
     <>
-      <section className="hero">
+      <section className="round-hero">
         <div>
           <h1>Runda de matching</h1>
-          <p className="muted">
+          <p>
             Un fond comun, pus de sponsori, se împarte între campaniile din rundă după formula de <em>quadratic funding</em>:
             proiectele susținute de mulți donatori primesc mai mult decât cele susținute de puțini donatori mari.
           </p>
         </div>
+        {round && <PoolSplit projects={sorted} totalScore={round.totalScore} />}
       </section>
 
       {error && <p className="banner banner--error banner--inline">{error}</p>}
@@ -453,7 +465,7 @@ export default function Round() {
         <div className="details__grid">
           <div>
             <ProjectList
-              projects={projects}
+              projects={sorted}
               round={round}
               roundContract={roundContract}
               phase={phase}

@@ -4,6 +4,7 @@ import { useEthPrice } from '../hooks/useEthPrice'
 import { useWallet } from '../hooks/useWallet'
 import { formatEth, shortAddress } from '../lib/format'
 import NetworkBanner from './NetworkBanner'
+import ThemeToggle from './ThemeToggle'
 import UsdValue from './UsdValue'
 
 export default function Header() {
@@ -15,8 +16,11 @@ export default function Header() {
     <header className="header">
       <div className="container header__inner">
         <Link to="/" className="brand">
-          <span className="brand__logo" aria-hidden="true">◆</span>
-          CrowdFund
+          <svg className="brand__logo" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 5 24 16.5 16 21 8 16.5Z" />
+            <path d="M8.6 19.6 16 23.8l7.4-4.2L16 28Z" />
+          </svg>
+          CommunityFund
         </Link>
 
         <nav className="nav">
@@ -28,6 +32,7 @@ export default function Header() {
         </nav>
 
         <div className="wallet">
+          <ThemeToggle />
           {!hasWallet && (
             <a className="btn btn--secondary" href="https://metamask.io/download/" target="_blank" rel="noreferrer">
               Instalează MetaMask

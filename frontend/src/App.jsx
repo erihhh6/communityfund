@@ -21,7 +21,7 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
-        <footer className="footer muted">CrowdFund · proiect Blockchain · Solidity + React + ethers v6</footer>
+        <footer className="footer muted">CommunityFund · proiect Blockchain · Solidity + React + ethers v6</footer>
       </BrowserRouter>
     </WalletProvider>
   )

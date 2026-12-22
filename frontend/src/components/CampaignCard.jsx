@@ -63,25 +63,27 @@ export default function CampaignCard({ campaign, ethPrice, matchingEstimate, onE
 
   return (
     <Link to={`/campaign/${campaign.address}`} className="card">
-      <CampaignImage uri={campaign.imageURI} title={campaign.title} className="card__image" />
-      <div className="card__body">
+      <div className="card__media">
+        <CampaignImage uri={campaign.imageURI} title={campaign.title} className="card__image" />
         <div className="card__tags">
           <StateBadge state={campaign.state} />
           {sameAddress(campaign.creator, account) && <span className="tag">Campania ta</span>}
         </div>
+      </div>
+      <div className="card__body">
         <h3 className="card__title">{campaign.title}</h3>
         <ProgressBar percent={percent} />
         <div className="card__stats">
           <span>
-            <strong>{formatEth(campaign.raised)}</strong> / {formatEth(campaign.goal)} ETH
+            <strong>{formatEth(campaign.raised)} ETH</strong> <span className="muted">din {formatEth(campaign.goal)}</span>
           </span>
-          <span className="muted">{percent}%</span>
+          <span className="card__percent">{percent}%</span>
         </div>
         <UsdLine campaign={campaign} ethPrice={ethPrice} />
         <MatchingLine campaign={campaign} estimate={matchingEstimate} />
         <div className="card__meta muted">
           <span>
-            {phase === 'funding' ? `⏱ ${formatTimeLeft(remaining)}` : milestoneProgress(campaign)}
+            {phase === 'funding' ? `Timp rămas: ${formatTimeLeft(remaining)}` : milestoneProgress(campaign)}
             {phase === 'voting' && ` · vot: ${formatTimeLeft(remaining)}`}
           </span>
           <span>{pluralRo(campaign.backersCount, 'donator', 'donatori')}</span>

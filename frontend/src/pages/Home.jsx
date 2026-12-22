@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import CampaignCard from '../components/CampaignCard'
+import HeroScene from '../components/HeroScene'
+import HowItWorks from '../components/HowItWorks'
 import { useCampaigns } from '../hooks/useCampaigns'
 import { useEthPrice } from '../hooks/useEthPrice'
 import { useMatchingEstimates } from '../hooks/useMatchingEstimates'
 import { STATE } from '../lib/contracts'
+import { formatEth } from '../lib/format'
 
 const TABS = [
+  { id: 'all', states: Object.values(STATE), label: 'Toate', empty: 'Nicio campanie încă. Creează tu prima.' },
   { id: 'funding', states: [STATE.Funding], label: 'În finanțare', empty: 'Nicio campanie în finanțare acum.' },
   { id: 'progress', states: [STATE.InProgress], label: 'În derulare', empty: 'Nicio campanie în derulare.' },
   { id: 'completed', states: [STATE.Completed], label: 'Finalizate', empty: 'Nicio campanie finalizată încă.' },
@@ -27,23 +31,45 @@ export default function Home() {
 
   const inTab = (t) => campaigns.filter((c) => t.states.includes(c.state))
   const current = TABS.find((t) => t.id === tab)
-  const visible = inTab(current)
+  // Open campaigns first (the order of `enum State`); within a state, newest first, as they come.
+  const visible = inTab(current).sort((a, b) => a.state - b.state)
+  const sum = (field) => campaigns.reduce((total, c) => total + c[field], 0n)
 
   return (
     <>
       <section className="hero">
         <div>
-          <h1>Campanii</h1>
-          <p className="muted">
-            Susține proiecte comunitare cu ETH. Banii rămân în contract și se eliberează pe etape, după votul
-            donatorilor. La prima donație primești un NFT Supporter. Dacă ținta nu e atinsă sau proiectul e oprit,
-            îți recuperezi banii. Campaniile din <Link to="/round">runda de matching</Link> primesc în plus o parte
-            dintr-un fond comun, mai mare când au mulți donatori.
+          <h1>Proiecte din comunitate, plătite pe etape</h1>
+          <p>
+            Donezi în ETH. Creatorul primește un avans când ținta e atinsă, iar restul banilor rămâne în contract până
+            trece votul donatorilor pentru fiecare etapă.
           </p>
+          <div className="hero__actions">
+            <Link to="/create" className="btn btn--primary btn--large">
+              Creează campanie
+            </Link>
+            <Link to="/round" className="btn btn--secondary btn--large">
+              Vezi runda de matching
+            </Link>
+          </div>
+          {campaigns.length > 0 && (
+            <dl className="hero__stats">
+              <div>
+                <dt>{campaigns.length === 1 ? 'campanie' : 'campanii'}</dt>
+                <dd>{campaigns.length}</dd>
+              </div>
+              <div>
+                <dt>ETH donați</dt>
+                <dd>{formatEth(sum('raised'), 2)}</dd>
+              </div>
+              <div>
+                <dt>ETH plătiți pe etape</dt>
+                <dd>{formatEth(sum('released'), 2)}</dd>
+              </div>
+            </dl>
+          )}
         </div>
-        <Link to="/create" className="btn btn--primary">
-          Creează campanie
-        </Link>
+        <HeroScene />
       </section>
 
       <div className="toolbar">
@@ -83,6 +109,8 @@ export default function Home() {
           ))}
         </div>
       )}
+
+      <HowItWorks />
     </>
   )
 }
