@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Address from '../components/Address'
 import Countdown from '../components/Countdown'
+import PoolScene from '../components/PoolScene'
 import PoolSplit from '../components/PoolSplit'
 import ProgressBar from '../components/ProgressBar'
 import TxAction from '../components/TxAction'
@@ -44,17 +45,12 @@ const QUICK_AMOUNTS = ['0.1', '0.5', '1', '3']
 
 // ------------------------------------------------------------------ round status
 
-function RoundStatus({ round, phase, projectCount, ethPrice, onExpire }) {
+function RoundStatus({ round, phase, projectCount, onExpire }) {
   return (
     <section className="panel">
       <div className="card__tags">
         <span className={`badge badge--${PHASE_BADGES[phase]}`}>Runda: {PHASE_LABELS[phase].toLowerCase()}</span>
       </div>
-      <p className="amount">
-        <strong>{formatEth(round.pool)} ETH</strong>
-        <span className="muted"> în fondul de matching</span> <UsdValue wei={round.pool} price={ethPrice} />
-      </p>
-
       {phase === 'open' && (
         <p className="deadline">
           Runda e deschisă: donațiile contează la matching încă{' '}
@@ -155,7 +151,7 @@ function ProjectRow({ project, tone, round, roundContract, phase, ethPrice, onCh
         <div>
           <dt>{matchingLabel}</dt>
           <dd>
-            <strong>
+            <strong className="round-project__match">
               {phase === 'open' ? '≈ ' : ''}
               {formatEth(project.matching)} ETH
             </strong>{' '}
@@ -210,74 +206,83 @@ function ProjectList({ projects, round, roundContract, phase, ethPrice, onChange
 
 // ------------------------------------------------------------------ formula
 
-// `backers` circles of area proportional to `each` ETH show the donations in the table.
+// Three campaigns that raise the same amount; `backers` coins of area proportional to `each` ETH.
+const RAISED = 4
 const EXAMPLE = [
-  { name: 'A', backers: 16, each: 0.25, donations: '16 donatori × 0,25 ETH', sumSqrt: '16 × 0,5 = 8', score: '8² − 4 = 60', match: '7,5 ETH' },
-  { name: 'B', backers: 4, each: 1, donations: '4 donatori × 1 ETH', sumSqrt: '4 × 1 = 4', score: '4² − 4 = 12', match: '1,5 ETH' },
-  { name: 'C', backers: 1, each: 4, donations: '1 donator × 4 ETH', sumSqrt: '√4 = 2', score: '2² − 4 = 0', match: '0 ETH' },
+  { backers: 16, each: 0.25, donations: '16 donatori × 0,25 ETH', sum: '16 × 0,5 = 8', score: '8² − 4 = 60', match: 7.5 },
+  { backers: 4, each: 1, donations: '4 donatori × 1 ETH', sum: '4 × 1 = 4', score: '4² − 4 = 12', match: 1.5 },
+  { backers: 1, each: 4, donations: '1 donator × 4 ETH', sum: '√4 = 2', score: '2² − 4 = 0', match: 0 },
 ]
+const LARGEST = RAISED + EXAMPLE[0].match
+
+function ExampleRow({ row }) {
+  const match = `${row.match > 0 ? '+' : ''}${row.match.toLocaleString('ro-RO')} ETH`
+  return (
+    <li className="example__row">
+      <div className="example__backers">
+        <span className="example__coins" aria-hidden="true">
+          {Array.from({ length: row.backers }, (_, i) => (
+            <i key={i} style={{ width: 26 * Math.sqrt(row.each), height: 26 * Math.sqrt(row.each) }} />
+          ))}
+        </span>
+        <strong>{row.donations}</strong>
+      </div>
+      <div className="example__result">
+        <div className="example__bar" aria-hidden="true">
+          <span className="example__raised" style={{ width: `${(RAISED / LARGEST) * 100}%` }}>
+            {RAISED} ETH
+          </span>
+          {row.match > 0 && <span className="example__match" style={{ width: `${(row.match / LARGEST) * 100}%` }} />}
+        </div>
+        <p>
+          <strong className="example__amount">{match}</strong> matching{' '}
+          <span className="muted">
+            · Σ √c: {row.sum} · scor: {row.score}
+          </span>
+        </p>
+      </div>
+    </li>
+  )
+}
 
 function Formula() {
   return (
     <section className="formula">
       <h2>Cum se împarte fondul</h2>
-      <p>
-        Pentru fiecare campanie, contractul calculează un scor din donațiile primite cât runda e deschisă. Dacă{' '}
-        <em>
-          c<sub>i</sub>
-        </em>{' '}
-        e totalul donat de donatorul <em>i</em>:
-      </p>
-      <p className="formula__expr">
-        scor = (Σ √c<sub>i</sub>)² − Σ c<sub>i</sub>
-      </p>
-      <p>
-        La final, fondul se împarte proporțional cu scorurile: <strong>matching = fond × scor / suma scorurilor</strong>.
-      </p>
+      <div className="formula__grid">
+        <div className="formula__text">
+          <p>
+            Pentru fiecare campanie, contractul calculează un scor din donațiile primite cât runda e deschisă. Dacă{' '}
+            <em>
+              c<sub>i</sub>
+            </em>{' '}
+            e totalul donat de donatorul <em>i</em>:
+          </p>
+          <p className="formula__expr">
+            scor = (Σ √c<sub>i</sub>)² − Σ c<sub>i</sub>
+          </p>
+          <p>
+            La final, fondul se împarte proporțional cu scorurile: <strong>matching = fond × scor / suma scorurilor</strong>.
+          </p>
+          <p>
+            Scorul măsoară câți oameni susțin proiectul, nu cât de mari sunt donațiile. Un singur donator nu aduce niciun
+            matching, oricât ar dona: (√c)² − c = 0.
+          </p>
+        </div>
 
-      <p>
-        <strong>Exemplu:</strong> un fond de 9 ETH și trei campanii care strâng fiecare câte 4 ETH, de la un număr diferit
-        de donatori. Suma scorurilor e 60 + 12 + 0 = 72.
-      </p>
-      <div className="formula__table">
-        <table>
-          <thead>
-            <tr>
-              <th>Campanie</th>
-              <th>Donații</th>
-              <th>Σ √c</th>
-              <th>Scor</th>
-              <th>Matching</th>
-            </tr>
-          </thead>
-          <tbody>
+        <div className="panel example">
+          <h3>Aceeași sumă strânsă, matching diferit</h3>
+          <p className="muted">
+            Exemplu: un fond de 9 ETH și trei campanii care strâng câte 4 ETH. Suma scorurilor e 60 + 12 + 0 = 72.
+          </p>
+          <ul className="example__rows">
             {EXAMPLE.map((row) => (
-              <tr key={row.name}>
-                <td>{row.name}</td>
-                <td>
-                  <span className="formula__coins" aria-hidden="true">
-                    {Array.from({ length: row.backers }, (_, i) => (
-                      <i key={i} style={{ width: 22 * Math.sqrt(row.each), height: 22 * Math.sqrt(row.each) }} />
-                    ))}
-                  </span>
-                  {row.donations}
-                </td>
-                <td>{row.sumSqrt}</td>
-                <td>{row.score}</td>
-                <td>
-                  <strong>{row.match}</strong>
-                </td>
-              </tr>
+              <ExampleRow key={row.backers} row={row} />
             ))}
-          </tbody>
-        </table>
+          </ul>
+        </div>
       </div>
-      <p>
-        <strong>De ce așa:</strong> aceeași sumă, strânsă de la mulți donatori mici, primește mult mai mult matching.
-        Scorul măsoară câți oameni susțin proiectul, nu cât de mari sunt donațiile. Un singur donator nu aduce niciun
-        matching, oricât ar dona: (√c)² − c = 0.
-      </p>
-      <p className="muted">
+      <p className="muted formula__note">
         Matching-ul se revendică după finalul rundei, doar pentru campaniile care și-au atins ținta și nu sunt anulate.
         Ajunge în contractul campaniei și se eliberează pe etape, ca donațiile. Dacă o campanie e anulată ulterior, partea
         nefolosită din matching se întoarce în rundă, nu la donatori.
@@ -302,7 +307,7 @@ function SponsorPanel({ roundContract, ethPrice, onDone }) {
         Oricine poate adăuga ETH în fondul de matching. La final, fondul se împarte între campanii după formula
         quadratică.
       </p>
-      <label className="field">
+      <label className="field field--amount">
         <span>Sumă (ETH)</span>
         <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
         {amount && !value && <small className="field__error">Introdu o sumă mai mare decât 0.</small>}
@@ -312,7 +317,7 @@ function SponsorPanel({ roundContract, ethPrice, onDone }) {
       </label>
       <div className="chips">
         {QUICK_AMOUNTS.map((quick) => (
-          <button key={quick} type="button" className="chip" onClick={() => setAmount(quick)}>
+          <button key={quick} type="button" className="chip" aria-pressed={amount === quick} onClick={() => setAmount(quick)}>
             {quick}
           </button>
         ))}
@@ -433,13 +438,34 @@ export default function Round() {
   return (
     <>
       <section className="round-hero">
-        <div>
+        <div className="round-hero__text">
           <h1>Runda de matching</h1>
           <p>
             Un fond comun, pus de sponsori, se împarte între campaniile din rundă după formula de <em>quadratic funding</em>:
             proiectele susținute de mulți donatori primesc mai mult decât cele susținute de puțini donatori mari.
           </p>
+          {round && (
+            <dl className="hero__stats">
+              <div>
+                <dt>ETH în fond</dt>
+                <dd>{formatEth(round.pool, 2)}</dd>
+              </div>
+              <div>
+                <dt>{projects.length === 1 ? 'campanie' : 'campanii'}</dt>
+                <dd>{projects.length}</dd>
+              </div>
+              {phase !== 'closed' && (
+                <div>
+                  <dt>{phase === 'open' ? 'până la final' : 'pentru revendicări'}</dt>
+                  <dd>
+                    <Countdown campaign={round} until={roundDeadline(round, phase)} />
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
         </div>
+        <PoolScene />
         {round && <PoolSplit projects={sorted} totalScore={round.totalScore} />}
       </section>
 
@@ -453,7 +479,6 @@ export default function Round() {
               Nu există încă nicio rundă de matching.
               {!isFactoryOwner && ' Proprietarul platformei poate porni una; campaniile create cât e deschisă participă automat.'}
             </p>
-            <Formula />
           </div>
           <aside className="details__side">
             {isFactoryOwner && <StartRoundPanel factory={factory} local={chainId === 31337} onDone={refresh} />}
@@ -472,7 +497,6 @@ export default function Round() {
               ethPrice={ethPrice}
               onChanged={refresh}
             />
-            <Formula />
           </div>
 
           <aside className="details__side">
@@ -480,7 +504,6 @@ export default function Round() {
               round={round}
               phase={phase}
               projectCount={pluralRo(projects.length, 'campanie', 'campanii')}
-              ethPrice={ethPrice}
               onExpire={refresh}
             />
             {!account && (
@@ -496,6 +519,8 @@ export default function Round() {
           </aside>
         </div>
       )}
+
+      {!loading && <Formula />}
     </>
   )
 }

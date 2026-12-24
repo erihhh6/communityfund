@@ -63,7 +63,7 @@ function DonatePanel({ campaign, contract, account, matching, ethPrice, onDone }
   return (
     <section className="panel">
       <h2>Donează</h2>
-      <label className="field">
+      <label className="field field--amount">
         <span>Sumă (ETH)</span>
         <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
         {amount && !value && <small className="field__error">Introdu o sumă mai mare decât 0.</small>}
@@ -78,7 +78,7 @@ function DonatePanel({ campaign, contract, account, matching, ethPrice, onDone }
       </label>
       <div className="chips">
         {QUICK_AMOUNTS.map((quick) => (
-          <button key={quick} type="button" className="chip" onClick={() => setAmount(quick)}>
+          <button key={quick} type="button" className="chip" aria-pressed={amount === quick} onClick={() => setAmount(quick)}>
             {quick}
           </button>
         ))}
@@ -351,13 +351,16 @@ export default function CampaignDetails() {
       </Link>
 
       <div className="details__grid">
-        <article className="details__main">
-          <CampaignImage uri={campaign.imageURI} title={campaign.title} className="details__image" />
+        <header className="details__intro">
           <div className="card__tags">
             <StateBadge state={campaign.state} />
             {isFunding && goalReached && <span className="tag tag--success">Ținta atinsă</span>}
           </div>
           <h1>{campaign.title}</h1>
+          <CampaignImage uri={campaign.imageURI} title={campaign.title} className="details__image" />
+        </header>
+
+        <article className="details__main">
           <p className="details__description">{campaign.description || 'Fără descriere.'}</p>
 
           <dl className="facts">
@@ -377,12 +380,6 @@ export default function CampaignDetails() {
             <div>
               <dt>Termen finanțare</dt>
               <dd>{formatDate(campaign.deadline)}</dd>
-            </div>
-            <div>
-              <dt>Eliberat creatorului</dt>
-              <dd>
-                {formatEth(campaign.released)} din {formatEth(campaign.totalFunds)} ETH
-              </dd>
             </div>
           </dl>
 
@@ -412,48 +409,6 @@ export default function CampaignDetails() {
             </div>
             <DeadlineNotice campaign={campaign} onExpire={() => refresh().catch(() => {})} />
           </section>
-
-          {campaign.round && (
-            <MatchingPanel
-              campaign={campaign}
-              contract={contract}
-              matching={matching}
-              ethPrice={ethPrice}
-              onChanged={() => refreshAll().catch(() => {})}
-            />
-          )}
-
-          {!account ? (
-            <p className="hint">Conectează portofelul ca să donezi, să votezi sau să-ți vezi contribuția.</p>
-          ) : (
-            <section className="panel">
-              <h2>Contul tău</h2>
-              <dl className="facts facts--compact">
-                <div>
-                  <dt>Contribuția mea</dt>
-                  <dd>
-                    {formatEth(myContribution)} ETH{' '}
-                    {myContribution > 0n && <UsdValue wei={myContribution} price={ethPrice} />}
-                  </dd>
-                </div>
-                <div>
-                  <dt>NFT Supporter</dt>
-                  <dd>{myNftId != null ? `Da, #${myNftId}` : 'Nu (îl primești la prima donație)'}</dd>
-                </div>
-              </dl>
-            </section>
-          )}
-
-          {account && !wrongNetwork && isFunding && (
-            <DonatePanel
-              campaign={campaign}
-              contract={contract}
-              account={account}
-              matching={matching}
-              ethPrice={ethPrice}
-              onDone={refreshAll}
-            />
-          )}
 
           {account && phase === 'voting' && (isBacker || voteTxUsed) && (
             <section className="panel panel--highlight">
@@ -548,6 +503,48 @@ export default function CampaignDetails() {
               </p>
               <TxAction tx={refundTx} label={canRefund ? `Recuperează ${formatEth(myRefundable)} ETH` : 'Recuperează'} />
             </section>
+          )}
+
+          {account && !wrongNetwork && isFunding && (
+            <DonatePanel
+              campaign={campaign}
+              contract={contract}
+              account={account}
+              matching={matching}
+              ethPrice={ethPrice}
+              onDone={refreshAll}
+            />
+          )}
+
+          {!account ? (
+            <p className="hint">Conectează portofelul ca să donezi, să votezi sau să-ți vezi contribuția.</p>
+          ) : (
+            <section className="panel">
+              <h2>Contul tău</h2>
+              <dl className="facts facts--compact">
+                <div>
+                  <dt>Contribuția mea</dt>
+                  <dd>
+                    {formatEth(myContribution)} ETH{' '}
+                    {myContribution > 0n && <UsdValue wei={myContribution} price={ethPrice} />}
+                  </dd>
+                </div>
+                <div>
+                  <dt>NFT Supporter</dt>
+                  <dd>{myNftId != null ? `Da, #${myNftId}` : 'Nu (îl primești la prima donație)'}</dd>
+                </div>
+              </dl>
+            </section>
+          )}
+
+          {campaign.round && (
+            <MatchingPanel
+              campaign={campaign}
+              contract={contract}
+              matching={matching}
+              ethPrice={ethPrice}
+              onChanged={() => refreshAll().catch(() => {})}
+            />
           )}
 
           {isCreator && isFunding && !goalReached && (

@@ -1,6 +1,7 @@
 import { BPS, MAX_MILESTONES } from '../lib/contracts'
 import { formatBps } from '../lib/format'
 import { newMilestoneRow } from '../lib/milestones'
+import TrancheBar from './TrancheBar'
 
 /**
  * Editor for the milestones of a new campaign: 1 to MAX_MILESTONES rows of title + percentage.
@@ -13,6 +14,10 @@ export default function MilestoneEditor({ rows, checked, onChange, showErrors })
   const add = () => onChange([...rows, newMilestoneRow('', '')])
 
   const missingBps = BPS - checked.totalBps
+  const tranches = checked.milestones
+    .map(({ bps }, i) => ({ bps, status: i === 0 ? 'voting' : 'pending', text: `${i + 1} · ${formatBps(bps)}%` }))
+    .filter((tranche) => tranche.bps > 0)
+  if (missingBps > 0) tranches.push({ bps: missingBps, status: 'missing', text: `? ${formatBps(missingBps)}%` })
 
   return (
     <fieldset className="milestone-editor">
@@ -23,6 +28,8 @@ export default function MilestoneEditor({ rows, checked, onChange, showErrors })
         ponderat cu suma donată. Dacă „Nu” cântărește mai mult decât „Da”, campania se anulează, iar donatorii își
         recuperează restul banilor.
       </p>
+
+      <TrancheBar tranches={tranches} label={`Etape: ${formatBps(checked.totalBps)}% din 100%`} />
 
       <ol className="milestone-editor__rows">
         {rows.map((row, i) => {

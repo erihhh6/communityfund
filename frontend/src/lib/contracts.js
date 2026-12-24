@@ -157,6 +157,15 @@ export function trancheAmount(campaign, index) {
   return cumulativeShare(campaign, index) - alreadyCounted
 }
 
+/** The tranches as parts of one bar (TrancheBar): share and status; `closed` ones will never be paid. */
+export function trancheParts(campaign) {
+  const closed = campaign.state === STATE.Failed || campaign.state === STATE.Cancelled
+  return campaign.milestones.map((milestone, i) => {
+    const status = milestoneStatus(campaign, i)
+    return { bps: milestone.bps, status: closed && status !== 'paid' && status !== 'rejected' ? 'closed' : status }
+  })
+}
+
 export function sameAddress(a, b) {
   return Boolean(a && b) && a.toLowerCase() === b.toLowerCase()
 }

@@ -1,6 +1,7 @@
-import { STATE, milestoneStatus, trancheAmount } from '../lib/contracts'
+import { STATE, milestoneStatus, trancheAmount, trancheParts } from '../lib/contracts'
 import { formatBps, formatEth, resolveLink } from '../lib/format'
 import Countdown from './Countdown'
+import TrancheBar from './TrancheBar'
 import UsdValue from './UsdValue'
 import VoteTally from './VoteTally'
 
@@ -36,11 +37,48 @@ function Proof({ uri }) {
   )
 }
 
+const PART_TEXTS = { paid: '✓ ', voting: 'vot · ', approved: 'aprobat · ', rejected: 'respins · ' }
+
+/** Where the money is now: what the creator received, what is still in the contract, and for which milestone. */
+function MoneySplit({ campaign, ethPrice }) {
+  const held = campaign.totalFunds - campaign.released
+  // Once closed, backers take their part out of the contract, so only "not paid" stays true.
+  const heldLabel = isClosed(campaign) ? 'neplătiți creatorului' : 'păstrați în contract'
+  const tranches = trancheParts(campaign).map((part) => ({
+    ...part,
+    text: `${PART_TEXTS[part.status] ?? ''}${formatBps(part.bps)}%`,
+  }))
+
+  return (
+    <div className="money">
+      <dl className="money__amounts">
+        <div className="money__paid">
+          <dt>plătiți creatorului</dt>
+          <dd>
+            {formatEth(campaign.released)} ETH <UsdValue wei={campaign.released} price={ethPrice} />
+          </dd>
+        </div>
+        <div className="money__held">
+          <dt>{heldLabel}</dt>
+          <dd>
+            {formatEth(held)} ETH <UsdValue wei={held} price={ethPrice} />
+          </dd>
+        </div>
+      </dl>
+      <TrancheBar
+        tranches={tranches}
+        label={`${campaign.claimedCount} din ${campaign.milestoneCount} etape plătite, ${formatEth(held)} ETH ${heldLabel}`}
+      />
+    </div>
+  )
+}
+
 /** The campaign's milestones: share, tranche, proof, vote and status of each. `ethPrice`: for the USD values. */
 export default function MilestoneTimeline({ campaign, ethPrice }) {
   return (
     <section className="milestones">
-      <h2>Etape</h2>
+      <h2>Unde sunt banii</h2>
+      <MoneySplit campaign={campaign} ethPrice={ethPrice} />
       <ol className="milestones__list">
         {campaign.milestones.map((milestone, i) => {
           const status = milestoneStatus(campaign, i)

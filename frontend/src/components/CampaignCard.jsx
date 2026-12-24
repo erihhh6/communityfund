@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom'
 import { useCountdown } from '../hooks/useCountdown'
 import { useWallet } from '../hooks/useWallet'
-import { STATE, campaignPhase, progressPercent, sameAddress } from '../lib/contracts'
+import { STATE, campaignPhase, progressPercent, sameAddress, trancheParts } from '../lib/contracts'
 import { formatEth, formatTimeLeft, formatUsd, pluralRo, weiToUsdCents } from '../lib/format'
 import CampaignImage from './CampaignImage'
 import ProgressBar from './ProgressBar'
 import StateBadge from './StateBadge'
+import TrancheBar from './TrancheBar'
 
 // Where the campaign is in its milestones; null while funding.
 function milestoneProgress(campaign) {
@@ -72,7 +73,12 @@ export default function CampaignCard({ campaign, ethPrice, matchingEstimate, onE
       </div>
       <div className="card__body">
         <h3 className="card__title">{campaign.title}</h3>
-        <ProgressBar percent={percent} />
+        {/* Until the goal is reached, what counts is the way to it; after that, where the money is. */}
+        {campaign.claimedCount > 0 || campaign.state === STATE.InProgress ? (
+          <TrancheBar thin tranches={trancheParts(campaign)} label={milestoneProgress(campaign)} />
+        ) : (
+          <ProgressBar percent={percent} />
+        )}
         <div className="card__stats">
           <span>
             <strong>{formatEth(campaign.raised)} ETH</strong> <span className="muted">din {formatEth(campaign.goal)}</span>

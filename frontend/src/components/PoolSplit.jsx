@@ -1,5 +1,5 @@
 import { poolSharePercent } from '../lib/contracts'
-import { formatPercent } from '../lib/format'
+import { formatEth, formatPercent } from '../lib/format'
 
 /**
  * How the matching pool is split between the round's projects, as one bar. `projects` come sorted; the
@@ -10,6 +10,7 @@ export default function PoolSplit({ projects, totalScore }) {
     .map((project, i) => ({
       address: project.address,
       title: project.campaign.title,
+      matching: project.matching,
       percent: poolSharePercent(project.score, totalScore),
       tone: i % 5,
     }))
@@ -27,7 +28,12 @@ export default function PoolSplit({ projects, totalScore }) {
         {shares.map((share) => (
           <li key={share.address}>
             <span className={`dot tone-${share.tone}`} aria-hidden="true" />
-            {share.title} <strong>{formatPercent(share.percent)}</strong>
+            <span>
+              {share.title}
+              <strong>
+                {formatEth(share.matching, 2)} ETH · {formatPercent(share.percent)}
+              </strong>
+            </span>
           </li>
         ))}
       </ul>
